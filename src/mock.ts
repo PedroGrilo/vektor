@@ -1,5 +1,6 @@
 // In-browser preview data so the UI can be designed with `bun run dev` outside Tauri.
 import { api, inTauri } from "./api";
+import type { FpsGraphPoint, FpsSession, FpsStatus } from "./api";
 import type { AppSettings, BenchRecord, BenchStatus, Change, CleanTarget, ConfigPreset, Cs2Config, DisplayInfo, DnsResult, DnsStatus, GameInfo, MemoryConfig, MemoryStatus, NvidiaStatus, RestorePoint, SessionConfig, SessionStatus, StartupEntry, TweakInfo, VibranceInfo } from "./api";
 
 const wait = <T,>(v: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), ms));
@@ -83,6 +84,29 @@ let bench: BenchRecord[] = [
   { id: "2", date: "2026-10-15T21:10:00Z", avgFps: 548.1, p1Fps: 201.3, appliedTweaks: 6, sessionActive: false, note: null },
   { id: "1", date: "2026-10-15T20:02:00Z", avgFps: 503.7, p1Fps: 176.0, appliedTweaks: 0, sessionActive: false, note: "Antes" },
 ];
+let fpsAuto = true;
+let fpsSince: number | null = null;
+let fpsLast: FpsSession | null = null;
+let fpsSessions: FpsSession[] = [
+  { id: "f2", date: "2026-12-13T21:40:00Z", game: "Counter-Strike 2", durationS: 2710, avgFps: 418.2, p1Fps: 196.4, p01Fps: 121.7, stutters: 38 },
+  { id: "f1", date: "2026-12-12T20:05:00Z", game: "Counter-Strike 2", durationS: 1984, avgFps: 371.9, p1Fps: 162.0, p01Fps: 88.3, stutters: 112 },
+];
+const fpsSession = (): FpsSession => {
+  const d = (Date.now() - fpsSince!) / 1000;
+  return { id: `f${Date.now()}`, date: new Date().toISOString(), game: "Counter-Strike 2", durationS: d, avgFps: 402.6, p1Fps: 188.1, p01Fps: 117.9, stutters: Math.round(d / 40) };
+};
+const fpsStatus = (): FpsStatus => {
+  const rec = fpsSince !== null;
+  const d = rec ? (Date.now() - fpsSince!) / 1000 : 0;
+  const graph: FpsGraphPoint[] = rec ? Array.from({ length: Math.min(120, Math.floor(d * 4)) }, (_, i) => {
+    const spike = (i * 7919) % 53 === 0;
+    return { fps: spike ? 140 + Math.random() * 40 : 380 + Math.sin(i / 9) * 40 + Math.random() * 30, maxMs: spike ? 14 + Math.random() * 6 : 2.6 + Math.random() };
+  }) : [];
+  return { supported: true, recording: rec, auto: fpsAuto, gameRunning: true, since: rec ? new Date(fpsSince!).toISOString() : null,
+    fpsNow: rec ? 390 + Math.random() * 40 : 0,
+    live: rec && d > 2 ? { frames: Math.round(d * 400), durationS: d, avgFps: 402.6, p1Fps: 188.1, p01Fps: 117.9, stutters: Math.round(d / 40) } : null,
+    graph, last: fpsLast, error: null };
+};
 let settings: AppSettings = { autostart: false, startMinimized: false, closeToTray: true, autoUpdate: true };
 
 const mock: typeof api = {
@@ -122,6 +146,12 @@ const mock: typeof api = {
   vibranceInfo: () => wait(vib),
   vibrancePreview: (level) => { vib = { ...vib, current: level }; return wait(vib, 80); },
   vibranceReset: () => { vib = { ...vib, current: 50 }; return wait(vib); },
+  fpsStatus: () => wait(fpsStatus(), 80),
+  fpsStart: () => { fpsSince ??= Date.now(); return wait(fpsStatus()); },
+  fpsStop: () => { if (fpsSince !== null) { fpsLast = fpsSession(); if (fpsLast.durationS >= 30) fpsSessions = [fpsLast, ...fpsSessions]; } fpsSince = null; return wait(fpsStatus()); },
+  fpsSetAuto: (auto) => { fpsAuto = auto; return wait(fpsStatus()); },
+  fpsHistory: () => wait(fpsSessions),
+  fpsDelete: (id) => { fpsSessions = fpsSessions.filter((f) => f.id !== id); return wait(fpsSessions); },
   benchHistory: () => wait(bench),
   benchDelete: (id) => { bench = bench.filter((b) => b.id !== id); return wait(bench); },
   benchSetNote: (id, note) => { bench = bench.map((b) => (b.id === id ? { ...b, note } : b)); return wait(bench); },

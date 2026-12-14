@@ -117,6 +117,47 @@ export interface BenchStatus {
   message: string | null;
 }
 
+// ---------- fps monitor ----------
+export interface FpsSummary {
+  frames: number;
+  durationS: number;
+  avgFps: number;
+  /** FPS at the 99th percentile frame time */
+  p1Fps: number;
+  /** FPS at the 99.9th percentile frame time */
+  p01Fps: number;
+  /** frames over 2.5x the median frame time */
+  stutters: number;
+}
+export interface FpsGraphPoint {
+  fps: number;
+  /** worst frame time in the 250 ms bucket */
+  maxMs: number;
+}
+export interface FpsSession {
+  id: string;
+  date: string;
+  game: string;
+  durationS: number;
+  avgFps: number;
+  p1Fps: number;
+  p01Fps: number;
+  stutters: number;
+}
+export interface FpsStatus {
+  supported: boolean;
+  recording: boolean;
+  auto: boolean;
+  gameRunning: boolean;
+  since: string | null;
+  fpsNow: number;
+  live: FpsSummary | null;
+  /** last 30 s, oldest first */
+  graph: FpsGraphPoint[];
+  last: FpsSession | null;
+  error: string | null;
+}
+
 // ---------- cleanup ----------
 export interface CleanTarget {
   id: string;
@@ -408,6 +449,12 @@ export const api = {
   vibrancePreview: (level: number) => invoke<VibranceInfo>("vibrance_preview", { level }),
   vibranceReset: () => invoke<VibranceInfo>("vibrance_reset"),
 
+  fpsStatus: () => invoke<FpsStatus>("fps_status"),
+  fpsStart: () => invoke<FpsStatus>("fps_start"),
+  fpsStop: () => invoke<FpsStatus>("fps_stop"),
+  fpsSetAuto: (auto: boolean) => invoke<FpsStatus>("fps_set_auto", { auto }),
+  fpsHistory: () => invoke<FpsSession[]>("fps_history"),
+  fpsDelete: (id: string) => invoke<FpsSession[]>("fps_delete", { id }),
   benchHistory: () => invoke<BenchRecord[]>("bench_history"),
   benchDelete: (id: string) => invoke<BenchRecord[]>("bench_delete", { id }),
   benchSetNote: (id: string, note: string) => invoke<BenchRecord[]>("bench_set_note", { id, note }),

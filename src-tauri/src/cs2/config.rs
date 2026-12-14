@@ -358,6 +358,26 @@ mod tests {
     }
 
     #[test]
+    fn editor_values_roundtrip() {
+        let mut c = Cs2Config::default();
+        for (k, v) in [
+            ("cl_crosshairgap", "-1.5"),
+            ("cl_crosshairthickness", "0.6"),
+            ("viewmodel_offset_z", "-2"),
+            ("sensitivity", "1.25"),
+            ("engine_low_latency_sleep_after_client_tick", "true"),
+        ] {
+            c.convars.insert(k.into(), v.into());
+        }
+        c.binds.insert("mwheelup".into(), "+jump".into());
+        c.binds.insert("f".into(), "+voicerecord".into());
+        validate(&c).unwrap();
+        let back = parse_cfg(&render_cfg(&c));
+        assert_eq!(back.convars, c.convars);
+        assert_eq!(back.binds, c.binds);
+    }
+
+    #[test]
     fn rejects_injection() {
         let mut c = sample();
         c.convars.insert("fps_max".into(), "0; quit".into());

@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, Copy, Gauge as GaugeIcon, Loader2, Play, Sparkles, Target, Trash2 } from "lucide-react";
-import type { BenchRecord, BenchStatus, ConfigPreset } from "../api";
+import { AlertTriangle, Check, Copy, Gauge as GaugeIcon, Loader2, Play, Trash2, Wand2 } from "lucide-react";
+import type { BenchRecord, BenchStatus } from "../api";
 import { backend } from "../mock";
 import { PageHead, useLoad, useToast } from "../ui";
+import ConfigEditor from "./Cs2Customize";
+import FpsMonitor from "./FpsMonitor";
+import Cs2Wizard from "./Cs2Wizard";
 
-const TAG_LABEL: Record<ConfigPreset["tag"], string> = {
-  fps: "FPS", competitive: "competitivo", visibility: "visibilidade", lowend: "PC modesto",
-};
+const WIZARD_DONE_KEY = "vektor.cs2Wizard.done";
 
 export default function Cs2() {
   const toast = useToast();
@@ -14,29 +15,14 @@ export default function Cs2() {
   const presets = useLoad(() => backend.cs2Presets());
   const launchOpts = useLoad(() => backend.cs2RecommendedLaunchOptions());
   const [account, setAccount] = useState<number | null>(null);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState("F5");
-  const [applying, setApplying] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [wizard, setWizard] = useState(() => !localStorage.getItem(WIZARD_DONE_KEY));
+  const [cfgVersion, setCfgVersion] = useState(0);
 
   const users = inst.data?.users ?? [];
   useEffect(() => {
     if (account === null && users.length) setAccount((users.find((u) => u.mostRecent) ?? users[0]).accountId);
   }, [users, account]);
-
-  const apply = async () => {
-    const p = presets.data?.find((x) => x.id === chosen);
-    if (!p || account === null) return;
-    setApplying(true);
-    try {
-      await backend.cs2ApplyConfig(account, { ...p.config, reloadKey: reloadKey.trim() || null });
-      toast("ok", `Preset "${p.name}" aplicado. No jogo, prime ${reloadKey || "exec vektor"} para recarregar.`);
-    } catch (e) {
-      toast("err", String(e));
-    } finally {
-      setApplying(false);
-    }
-  };
 
   const copy = async () => {
     if (!launchOpts.data) return;
@@ -51,12 +37,21 @@ export default function Cs2() {
       <PageHead eyebrow="// counter-strike 2" title="CS2"
         desc="Configs otimizadas, opções de arranque e benchmark de FPS. Só ficheiros de configuração oficiais — nada toca na memória do jogo."
         right={
-          <button className="btn primary" disabled={!i?.installed || i.running} onClick={() => backend.cs2Launch([]).catch((e) => toast("err", String(e)))}>
-            <Play size={16} /> {i?.running ? "Em execução" : "Jogar"}
-          </button>
+          <div className="row" style={{ gap: 8 }}>
+            {!wizard && <button className="btn" onClick={() => setWizard(true)}><Wand2 size={16} /> Assistente</button>}
+            <button className="btn primary" disabled={!i?.installed || i.running} onClick={() => backend.cs2Launch([]).catch((e) => toast("err", String(e)))}>
+              <Play size={16} /> {i?.running ? "Em execução" : "Jogar"}
+            </button>
+          </div>
         } />
 
       {inst.error && <div className="callout" style={{ marginBottom: 16 }}>{inst.error}</div>}
+      {wizard && (
+        <div style={{ marginBottom: 20 }}>
+          <Cs2Wizard install={i ?? null} presets={presets.data ?? []} onApplied={() => { localStorage.setItem(WIZARD_DONE_KEY, "1"); inst.reload(); setCfgVersion((v) => v + 1); }}
+            onClose={() => { localStorage.setItem(WIZARD_DONE_KEY, "1"); setWizard(false); }} />
+        </div>
+      )}
       {i?.updateRequired && (
         <div className="callout" style={{ marginBottom: 16 }}>
           <AlertTriangle size={18} /> <span>A Steam indica que o CS2 tem uma atualização pendente. Atualiza antes de jogar ou correr o benchmark.</span>
@@ -85,36 +80,9 @@ export default function Cs2() {
         </div>
       </div>
 
-      <h3 style={{ margin: "26px 0 12px", fontSize: 13 }} className="label">Presets de configuração</h3>
-      <div className="grid-2">
-        {(presets.data ?? []).map((p) => (
-          <button key={p.id} className={`tweak ${chosen === p.id ? "applied" : ""}`} style={{ textAlign: "left", cursor: "pointer", color: "inherit" }} onClick={() => setChosen(p.id)}>
-            <div>
-              <h4 className="row" style={{ gap: 8 }}><Target size={15} color="var(--accent)" />{p.name}</h4>
-              <p>{p.description}</p>
-              <div className="meta">
-                <span className="chip">{TAG_LABEL[p.tag]}</span>
-                <span className="chip">{Object.keys(p.config.convars).length} convars</span>
-                <span className="chip">{Object.keys(p.config.video.values).length} vídeo</span>
-              </div>
-            </div>
-            {chosen === p.id ? <Check color="var(--accent)" /> : <span />}
-          </button>
-        ))}
-      </div>
-      <div className="panel row wrap" style={{ marginTop: 12, gap: 16 }}>
-        <div style={{ flex: 1, minWidth: 260 }}>
-          <h3>Aplicar à conta selecionada</h3>
-          <div className="sub">Escreve <span className="mono">vektor.cfg</span>, liga-o ao <span className="mono">autoexec.cfg</span> e ajusta o vídeo. Fecha o CS2 antes. Backup automático.</div>
-        </div>
-        <label className="row" style={{ gap: 8 }}>
-          <span className="label">tecla recarregar</span>
-          <input className="input" style={{ width: 80 }} value={reloadKey} onChange={(e) => setReloadKey(e.target.value)} />
-        </label>
-        <button className="btn primary" disabled={!chosen || account === null || applying || i?.running} onClick={apply}>
-          {applying ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />} Aplicar preset
-        </button>
-      </div>
+      <FpsMonitor />
+
+      <ConfigEditor key={cfgVersion} account={account} running={!!i?.running} presets={presets.data ?? []} />
 
       <div className="grid-2" style={{ marginTop: 16 }}>
         <div className="panel">

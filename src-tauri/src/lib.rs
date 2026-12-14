@@ -6,6 +6,7 @@ mod diagnostics;
 mod display;
 mod dns;
 mod error;
+mod fps;
 mod games;
 mod journal;
 mod memory;
@@ -46,6 +47,7 @@ pub fn run() {
             session::recover();
             if !LITE {
                 session::spawn_watcher();
+                fps::spawn_watcher();
                 tray::build(app.handle())?;
             }
             if start_hidden && let Some(w) = app.get_webview_window("main") {
@@ -110,6 +112,13 @@ pub fn run() {
             commands::bench_history,
             commands::bench_delete,
             commands::bench_set_note,
+            // fps monitor
+            commands::fps_status,
+            commands::fps_start,
+            commands::fps_stop,
+            commands::fps_set_auto,
+            commands::fps_history,
+            commands::fps_delete,
             // app
             commands::app_settings,
             commands::app_set_settings,

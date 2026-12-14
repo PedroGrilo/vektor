@@ -2,7 +2,7 @@
 //! Blocking work runs on the blocking thread pool so the UI never stalls.
 
 use crate::error::{Error, Result};
-use crate::{appsettings, cleanup, cs2, diagnostics, display, dns, games, journal, memory, nvidia, session, startup, system, tweaks, updates, win, winutil};
+use crate::{appsettings, cleanup, cs2, diagnostics, display, dns, fps, games, journal, memory, nvidia, session, startup, system, tweaks, updates, win, winutil};
 
 async fn blocking<T, F>(f: F) -> Result<T>
 where
@@ -221,6 +221,38 @@ pub async fn bench_delete(id: String) -> Result<Vec<cs2::history::BenchRecord>> 
 #[tauri::command]
 pub async fn bench_set_note(id: String, note: String) -> Result<Vec<cs2::history::BenchRecord>> {
     blocking(move || cs2::history::set_note(&id, &note)).await
+}
+
+// ---------- fps monitor ----------
+
+#[tauri::command]
+pub async fn fps_status() -> Result<fps::FpsStatus> {
+    blocking(|| Ok(fps::status())).await
+}
+
+#[tauri::command]
+pub async fn fps_start() -> Result<fps::FpsStatus> {
+    blocking(fps::start).await
+}
+
+#[tauri::command]
+pub async fn fps_stop() -> Result<fps::FpsStatus> {
+    blocking(fps::stop).await
+}
+
+#[tauri::command]
+pub async fn fps_set_auto(auto: bool) -> Result<fps::FpsStatus> {
+    blocking(move || fps::set_auto(auto)).await
+}
+
+#[tauri::command]
+pub async fn fps_history() -> Result<Vec<fps::FpsSession>> {
+    blocking(fps::history).await
+}
+
+#[tauri::command]
+pub async fn fps_delete(id: String) -> Result<Vec<fps::FpsSession>> {
+    blocking(move || fps::delete(&id)).await
 }
 
 // ---------- app ----------
