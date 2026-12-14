@@ -1,6 +1,6 @@
 [package]
 name = "vektor"
-version = "1.4.0"
+version = "1.5.0"
 description = "Vektor — otimizador de PC e jogos"
 authors = ["grilo.net"]
 license = ""
