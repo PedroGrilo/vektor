@@ -401,6 +401,27 @@ pub async fn list_changes() -> Result<Vec<Change>> {
     blocking(|| Ok(journal::applied_ids().into_iter().map(|id| Change { title: describe_change(&id), id }).collect())).await
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeEventInfo {
+    pub date: String,
+    pub id: String,
+    pub title: String,
+    pub applied: bool,
+}
+
+/// Dated log of optimizations applied and reverted, oldest first.
+#[tauri::command]
+pub async fn change_log() -> Result<Vec<ChangeEventInfo>> {
+    blocking(|| {
+        Ok(journal::change_log()
+            .into_iter()
+            .map(|e| ChangeEventInfo { title: describe_change(&e.id), date: e.date, id: e.id, applied: e.applied })
+            .collect())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn revert_change(id: String) -> Result<()> {
     blocking(move || journal::revert(&id)).await

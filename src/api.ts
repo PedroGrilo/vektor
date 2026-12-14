@@ -385,6 +385,13 @@ export interface Change {
   id: string;
   title: string;
 }
+/** An optimization applied or reverted, with its date */
+export interface ChangeEvent {
+  date: string;
+  id: string;
+  title: string;
+  applied: boolean;
+}
 
 // ---------- startup apps ----------
 export interface StartupEntry {
@@ -526,6 +533,7 @@ export const api = {
   restorePointLast: () => invoke<RestorePoint | null>("restore_point_last"),
   restorePointCreate: (enableProtection: boolean) => invoke<RestorePointResult>("restore_point_create", { enableProtection }),
   listChanges: () => invoke<Change[]>("list_changes"),
+  changeLog: () => invoke<ChangeEvent[]>("change_log"),
   revertChange: (id: string) => invoke<void>("revert_change", { id }),
 
   startupList: () => invoke<StartupEntry[]>("startup_list"),

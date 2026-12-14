@@ -62,6 +62,53 @@ struct JournalFile {
 
 static LOCK: Mutex<()> = Mutex::new(());
 
+// ---------- dated change log ----------
+
+/// When an optimization was applied or reverted, for the before/after view.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeEvent {
+    pub date: String,
+    pub id: String,
+    pub applied: bool,
+}
+
+const MAX_EVENTS: usize = 500;
+/// Game Mode's per-session changes come and go with every game: not optimizations.
+const NOT_LOGGED: &[&str] = &["game-session"];
+
+fn log_path() -> PathBuf {
+    data_dir().join("changes.json")
+}
+
+fn parse_log(bytes: &[u8]) -> Vec<ChangeEvent> {
+    let mut v: Vec<ChangeEvent> = serde_json::from_slice(bytes).unwrap_or_default();
+    v.retain(|e| !e.id.is_empty() && e.id.len() <= 200 && e.date.len() <= 40);
+    v
+}
+
+/// Oldest first.
+pub fn change_log() -> Vec<ChangeEvent> {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    std::fs::read(log_path()).map(|b| parse_log(&b)).unwrap_or_default()
+}
+
+/// Caller holds LOCK. Failing to log never fails the change itself.
+fn log_event(id: &str, applied: bool) {
+    if NOT_LOGGED.contains(&id) {
+        return;
+    }
+    let mut v = std::fs::read(log_path()).map(|b| parse_log(&b)).unwrap_or_default();
+    v.push(ChangeEvent { date: crate::memory::now_iso8601(), id: id.to_string(), applied });
+    if v.len() > MAX_EVENTS {
+        v.drain(..v.len() - MAX_EVENTS);
+    }
+    let tmp = log_path().with_extension("json.tmp");
+    if std::fs::write(&tmp, serde_json::to_vec(&v).unwrap_or_default()).is_ok() {
+        let _ = std::fs::rename(tmp, log_path());
+    }
+}
+
 pub fn data_dir() -> PathBuf {
     #[cfg(windows)]
     {
@@ -105,8 +152,13 @@ fn save(j: &JournalFile) -> Result<()> {
 pub fn record(tweak_id: &str, undo: Undo) -> Result<()> {
     let _g = LOCK.lock().unwrap();
     let mut j = load()?;
+    let new = !j.entries.contains_key(tweak_id);
     j.entries.entry(tweak_id.to_string()).or_default().push(undo);
-    save(&j)
+    save(&j)?;
+    if new {
+        log_event(tweak_id, true);
+    }
+    Ok(())
 }
 
 /// Drop the entries for `tweak_id` without running them (the change was undone by hand).
@@ -115,6 +167,7 @@ pub fn forget(tweak_id: &str) -> Result<()> {
     let mut j = load()?;
     if j.entries.remove(tweak_id).is_some() {
         save(&j)?;
+        log_event(tweak_id, false);
     }
     Ok(())
 }
@@ -148,7 +201,9 @@ pub fn revert(tweak_id: &str) -> Result<()> {
     let _g = LOCK.lock().unwrap();
     let mut j = load()?;
     if failed.is_empty() {
-        j.entries.remove(tweak_id);
+        if j.entries.remove(tweak_id).is_some() {
+            log_event(tweak_id, false);
+        }
     } else {
         j.entries.insert(tweak_id.to_string(), failed);
     }
@@ -169,5 +224,18 @@ pub fn revert_all() -> Result<()> {
     match first_err {
         Some(e) => Err(e),
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod change_log_tests {
+    use super::*;
+
+    #[test]
+    fn untrusted_log() {
+        assert!(parse_log(b"nope").is_empty());
+        let v = parse_log(br#"[{"date":"2026-12-01T10:00:00Z","id":"power-plan","applied":true},{"date":"x","id":"","applied":true}]"#);
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].id, "power-plan");
     }
 }

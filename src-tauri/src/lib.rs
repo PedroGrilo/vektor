@@ -115,6 +115,7 @@ pub fn run() {
             commands::bench_delete,
             commands::bench_set_note,
             // fps monitor
+            commands::change_log,
             commands::fps_status,
             commands::fps_start,
             commands::fps_stop,

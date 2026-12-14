@@ -1,10 +1,10 @@
-## Vektor 1.6.0
+## Vektor 1.7.0
 
 ### Novidades
-- **Monitor de FPS para todos os jogos**: além do CS2, grava qualquer jogo da tua biblioteca (Steam, Epic, GOG, Ubisoft, Riot e os que adicionaste) ou do Modo Jogo. Está agora também na página Jogos.
-- Com "Gravar automaticamente" ligado, grava o primeiro jogo conhecido que abrir.
-- O histórico mostra o jogo de cada sessão, e a comparação "com e sem Modo Jogo" é feita por jogo.
+- **Antes e depois** (Painel): mostra o efeito de cada otimização no FPS, comparando os benchmarks do CS2 e as sessões do Monitor de FPS feitas antes e depois de a aplicares. Só compara medições do mesmo tipo e do mesmo jogo.
+- O Vektor passa a guardar a data de cada otimização aplicada ou revertida.
 
 ### Notas
-- Funciona com jogos DirectX. Jogos em Vulkan ou OpenGL não aparecem.
-- Nada é injetado no jogo: os frames são contados a partir dos eventos do próprio Windows, como no PresentMon.
+- As otimizações aplicadas antes desta versão não têm data, por isso só aparecem as que aplicares a partir de agora.
+- Para veres um resultado: mede (benchmark ou sessão gravada), aplica uma otimização e volta a medir no mesmo jogo.
+- Diferenças de 1–3% podem ser só variação normal entre medições.

@@ -6,6 +6,7 @@ import { Gauge, PageHead } from "../ui";
 import { useLiveStats, useLoad, useToast } from "../hooks";
 import WinUtilCard from "../WinUtil";
 import DriverCheck from "../DriverCheck";
+import EffectsPanel from "../EffectsPanel";
 
 export default function Dashboard({ go }: { go: (p: PageId) => void }) {
   const toast = useToast();
@@ -95,6 +96,8 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
       </div>
 
       {s && <DriverCheck gpus={s.gpus} />}
+
+      {!__LITE__ && <EffectsPanel />}
 
       {!__LITE__ && (
         <div className="panel row" style={{ gap: 16, marginTop: 16 }}>

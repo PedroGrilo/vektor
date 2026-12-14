@@ -185,6 +185,11 @@ const mock: typeof api = {
   gamesRunningProcesses: () => wait([{ name: "Cyberpunk2077.exe", exe: "E:\\Games\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe", memoryMb: 9120 }, { name: "chrome.exe", exe: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", memoryMb: 1830 }]),
   restorePointLast: () => wait(restorePoint),
   restorePointCreate: () => { restorePoint = { description: "Vektor", date: new Date().toISOString() }; return wait({ created: true, message: "Ponto de restauro criado.", last: restorePoint }, 2500); },
+  changeLog: () => wait([
+    { date: "2026-10-15T20:30:00Z", id: "power-plan", title: "Plano de energia de alto desempenho", applied: true },
+    { date: "2026-10-16T17:00:00Z", id: "game-dvr", title: "Desligar Xbox Game Bar e gravação em segundo plano", applied: true },
+    { date: "2026-12-12T22:00:00Z", id: "hags", title: "Agendamento de GPU por hardware", applied: true },
+  ]),
   listChanges: () => wait<Change[]>([...tweaks.filter((t) => t.applied).map((t) => ({ id: t.id, title: t.title })), { id: "game:epic:Fortnite:priority", title: "Fortnite: prioridade de CPU alta" }, { id: "startup:hkcu-run|Spotify", title: "Arranque: Spotify" }]),
   revertChange: (id) => { tweaks = tweaks.map((t) => (t.id === id ? { ...t, applied: false } : t)); return wait(undefined, 500); },
   startupList: () => wait(startup),
