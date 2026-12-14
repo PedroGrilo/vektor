@@ -361,8 +361,8 @@ mod tests {
     fn editor_values_roundtrip() {
         let mut c = Cs2Config::default();
         for (k, v) in [
-            ("cl_crosshairgap", "-1.5"),
-            ("cl_crosshairthickness", "0.6"),
+            ("cl_crosshair_gap", "-1.5"),
+            ("cl_crosshair_thickness", "0.6"),
             ("viewmodel_offset_z", "-2"),
             ("sensitivity", "1.25"),
             ("engine_low_latency_sleep_after_client_tick", "true"),

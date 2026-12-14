@@ -1,6 +1,6 @@
 // In-browser preview data so the UI can be designed with `bun run dev` outside Tauri.
 import { api, inTauri } from "./api";
-import type { FpsGraphPoint, FpsSession, FpsStatus } from "./api";
+import type { FpsGraphPoint, FpsSession, FpsStatus, MatchRecord, MatchesStatus } from "./api";
 import type { AppSettings, BenchRecord, BenchStatus, Change, CleanTarget, ConfigPreset, Cs2Config, DisplayInfo, DnsResult, DnsStatus, GameInfo, MemoryConfig, MemoryStatus, NvidiaStatus, RestorePoint, SessionConfig, SessionStatus, StartupEntry, TweakInfo, VibranceInfo } from "./api";
 
 const wait = <T,>(v: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), ms));
@@ -84,12 +84,25 @@ let bench: BenchRecord[] = [
   { id: "2", date: "2026-10-15T21:10:00Z", avgFps: 548.1, p1Fps: 201.3, appliedTweaks: 6, sessionActive: false, note: null },
   { id: "1", date: "2026-10-15T20:02:00Z", avgFps: 503.7, p1Fps: 176.0, appliedTweaks: 0, sessionActive: false, note: "Antes" },
 ];
+let gsiInstalled = false;
+const mk = (id: string, date: string, map: string, result: MatchRecord["result"], us: number, them: number, k: number, d: number, hs: number, fps: number | null): MatchRecord =>
+  ({ id, date, map, mode: "competitive", durationS: (us + them) * 105, result, scoreUs: us, scoreThem: them, kills: k, deaths: d, assists: 4, mvps: 3, headshots: hs, multi: [k > 20 ? 2 : 1, k > 25 ? 1 : 0, 0], avgFps: fps, p1Fps: fps ? fps * 0.47 : null });
+let matches: MatchRecord[] = [
+  mk("m6", "2026-12-13T22:30:00Z", "de_mirage", "win", 13, 9, 24, 15, 13, 421),
+  mk("m5", "2026-12-13T21:40:00Z", "de_mirage", "loss", 10, 13, 17, 18, 8, 415),
+  mk("m4", "2026-12-12T21:10:00Z", "de_inferno", "win", 13, 4, 19, 8, 11, 366),
+  mk("m3", "2026-12-12T20:05:00Z", "de_ancient", "loss", 6, 13, 9, 17, 3, 389),
+  mk("m2", "2026-12-11T22:00:00Z", "de_inferno", "tie", 12, 12, 21, 20, 10, null),
+  mk("m1", "2026-12-11T21:00:00Z", "de_nuke", "left", 3, 5, 5, 6, 2, null),
+];
+const matchesStatus = (): MatchesStatus => ({ installed: gsiInstalled, listening: true, lastSeenS: gsiInstalled ? 4 : null,
+  live: gsiInstalled ? { map: "de_anubis", mode: "competitive", phase: "live", round: 7, scoreUs: 4, scoreThem: 3, kills: 6, deaths: 4, headshots: 3 } : null, error: null });
 let fpsAuto = true;
 let fpsSince: number | null = null;
 let fpsLast: FpsSession | null = null;
 let fpsSessions: FpsSession[] = [
-  { id: "f2", date: "2026-12-13T21:40:00Z", game: "Counter-Strike 2", durationS: 2710, avgFps: 418.2, p1Fps: 196.4, p01Fps: 121.7, stutters: 38 },
-  { id: "f1", date: "2026-12-12T20:05:00Z", game: "Counter-Strike 2", durationS: 1984, avgFps: 371.9, p1Fps: 162.0, p01Fps: 88.3, stutters: 112 },
+  { id: "f2", date: "2026-12-13T21:40:00Z", game: "Counter-Strike 2", durationS: 2710, avgFps: 418.2, p1Fps: 196.4, p01Fps: 121.7, stutters: 38, map: "de_mirage", gameMode: true },
+  { id: "f1", date: "2026-12-12T20:05:00Z", game: "Counter-Strike 2", durationS: 1984, avgFps: 371.9, p1Fps: 162.0, p01Fps: 88.3, stutters: 112, map: "de_ancient", gameMode: false },
 ];
 const fpsSession = (): FpsSession => {
   const d = (Date.now() - fpsSince!) / 1000;
@@ -110,7 +123,7 @@ const fpsStatus = (): FpsStatus => {
 let settings: AppSettings = { autostart: false, startMinimized: false, closeToTray: true, autoUpdate: true };
 
 const mock: typeof api = {
-  systemInfo: () => wait({ osName: "Windows 11 Pro", osBuild: "26100", hostname: "CLIENTE-PC", cpu: { name: "AMD Ryzen 7 7800X3D 8-Core Processor", vendor: "amd", cores: 8, threads: 16, zenGen: 4 }, gpus: [{ name: "NVIDIA GeForce RTX 4070", vendor: "nvidia", driverVersion: "32.0.15.6614", vramMb: 12288 }], ramTotalGb: 32, isAdmin: true }),
+  systemInfo: () => wait({ osName: "Windows 11 Pro", osBuild: "26100", hostname: "CLIENTE-PC", cpu: { name: "AMD Ryzen 7 7800X3D 8-Core Processor", vendor: "amd", cores: 8, threads: 16, zenGen: 4 }, gpus: [{ name: "NVIDIA GeForce RTX 4070", vendor: "nvidia", driverVersion: "32.0.15.6614", driverLabel: "566.14", driverDate: "2026-05-12", vramMb: 12288 }], ramTotalGb: 32, isAdmin: true }),
   liveStats: () => wait({ cpuUsage: 8 + Math.random() * 20, ramUsedGb: 11.4 + Math.random(), ramTotalGb: 32, processCount: 212, cs2Running: false, activeGame: null }, 120),
   listTweaks: () => wait(tweaks),
   applyTweak: (id) => { tweaks = tweaks.map((t) => (t.id === id ? { ...t, applied: true } : t)); return wait(tweaks.find((t) => t.id === id)!, 600); },
@@ -146,6 +159,11 @@ const mock: typeof api = {
   vibranceInfo: () => wait(vib),
   vibrancePreview: (level) => { vib = { ...vib, current: level }; return wait(vib, 80); },
   vibranceReset: () => { vib = { ...vib, current: 50 }; return wait(vib); },
+  matchesStatus: () => wait(matchesStatus(), 80),
+  matchesInstall: () => { gsiInstalled = true; return wait(matchesStatus()); },
+  matchesUninstall: () => { gsiInstalled = false; return wait(matchesStatus()); },
+  matchesHistory: () => wait(matches),
+  matchesDelete: (id) => { matches = matches.filter((m) => m.id !== id); return wait(matches); },
   fpsStatus: () => wait(fpsStatus(), 80),
   fpsStart: () => { fpsSince ??= Date.now(); return wait(fpsStatus()); },
   fpsStop: () => { if (fpsSince !== null) { fpsLast = fpsSession(); if (fpsLast.durationS >= 30) fpsSessions = [fpsLast, ...fpsSessions]; } fpsSince = null; return wait(fpsStatus()); },

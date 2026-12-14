@@ -17,6 +17,10 @@ export interface GpuInfo {
   name: string;
   vendor: "nvidia" | "amd" | "intel" | "other";
   driverVersion: string | null;
+  /** version as the vendor's site shows it (NVIDIA: "560.94") */
+  driverLabel: string | null;
+  /** YYYY-MM-DD */
+  driverDate: string | null;
   vramMb: number | null;
 }
 export interface SystemInfo {
@@ -143,6 +147,10 @@ export interface FpsSession {
   p1Fps: number;
   p01Fps: number;
   stutters: number;
+  /** map at the end of the recording, from Game State Integration */
+  map?: string | null;
+  /** Vektor's Game Mode was active */
+  gameMode?: boolean;
 }
 export interface FpsStatus {
   supported: boolean;
@@ -155,6 +163,45 @@ export interface FpsStatus {
   /** last 30 s, oldest first */
   graph: FpsGraphPoint[];
   last: FpsSession | null;
+  error: string | null;
+}
+
+// ---------- matches (game state integration) ----------
+export interface MatchRecord {
+  id: string;
+  date: string;
+  map: string;
+  mode: string;
+  durationS: number;
+  result: "win" | "loss" | "tie" | "left";
+  scoreUs: number;
+  scoreThem: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  mvps: number;
+  headshots: number;
+  /** rounds with 3, 4 and 5+ kills */
+  multi: [number, number, number];
+  avgFps: number | null;
+  p1Fps: number | null;
+}
+export interface LiveMatch {
+  map: string;
+  mode: string;
+  phase: string;
+  round: number;
+  scoreUs: number;
+  scoreThem: number;
+  kills: number;
+  deaths: number;
+  headshots: number;
+}
+export interface MatchesStatus {
+  installed: boolean;
+  listening: boolean;
+  lastSeenS: number | null;
+  live: LiveMatch | null;
   error: string | null;
 }
 
@@ -449,6 +496,11 @@ export const api = {
   vibrancePreview: (level: number) => invoke<VibranceInfo>("vibrance_preview", { level }),
   vibranceReset: () => invoke<VibranceInfo>("vibrance_reset"),
 
+  matchesStatus: () => invoke<MatchesStatus>("matches_status"),
+  matchesInstall: () => invoke<MatchesStatus>("matches_install"),
+  matchesUninstall: () => invoke<MatchesStatus>("matches_uninstall"),
+  matchesHistory: () => invoke<MatchRecord[]>("matches_history"),
+  matchesDelete: (id: string) => invoke<MatchRecord[]>("matches_delete", { id }),
   fpsStatus: () => invoke<FpsStatus>("fps_status"),
   fpsStart: () => invoke<FpsStatus>("fps_start"),
   fpsStop: () => invoke<FpsStatus>("fps_stop"),

@@ -34,7 +34,33 @@ pub struct GpuInfo {
     pub name: String,
     pub vendor: Vendor,
     pub driver_version: Option<String>,
+    /// Version as the vendor's site shows it (NVIDIA: "560.94").
+    pub driver_label: Option<String>,
+    /// Driver release date, YYYY-MM-DD.
+    pub driver_date: Option<String>,
     pub vram_mb: Option<u64>,
+}
+
+/// NVIDIA's Windows driver version 32.0.15.6094 is release 560.94: the last
+/// five digits of the last two fields.
+pub fn nvidia_release(win_version: &str) -> Option<String> {
+    let parts: Vec<&str> = win_version.trim().split('.').collect();
+    if parts.len() != 4 || !parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) {
+        return None;
+    }
+    let digits = format!("{}{:0>4}", parts[2], parts[3]);
+    let tail = &digits[digits.len().checked_sub(5)?..];
+    Some(format!("{}.{}", &tail[..3], &tail[3..]))
+}
+
+/// The registry's DriverDate is "M-D-YYYY".
+pub fn driver_date_iso(raw: &str) -> Option<String> {
+    let mut it = raw.trim().split(['-', '/']).map(|p| p.parse::<u32>().ok());
+    let (m, d, y) = (it.next()??, it.next()??, it.next()??);
+    if it.next().is_some() || !(1..=12).contains(&m) || !(1..=31).contains(&d) || !(1990..=2100).contains(&y) {
+        return None;
+    }
+    Some(format!("{y:04}-{m:02}-{d:02}"))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -194,7 +220,13 @@ fn gpus() -> Vec<GpuInfo> {
         if out.iter().any(|g| g.name == name) {
             continue;
         }
-        out.push(GpuInfo { name, vendor, driver_version: s("DriverVersion"), vram_mb });
+        let driver_version = s("DriverVersion");
+        let driver_label = match vendor {
+            Vendor::Nvidia => driver_version.as_deref().and_then(nvidia_release),
+            _ => None,
+        };
+        let driver_date = s("DriverDate").as_deref().and_then(driver_date_iso);
+        out.push(GpuInfo { name, vendor, driver_version, driver_label, driver_date, vram_mb });
     }
     out
 }
@@ -241,5 +273,28 @@ mod tests {
         assert_eq!(zen_gen_from(0x19, 0x50), Some(3)); // Cezanne
         assert_eq!(zen_gen_from(0x19, 0x61), Some(4)); // Raphael
         assert_eq!(zen_gen_from(0x1A, 0x44), Some(5)); // Granite Ridge
+    }
+}
+
+#[cfg(test)]
+mod driver_tests {
+    use super::*;
+
+    #[test]
+    fn nvidia_versions() {
+        assert_eq!(nvidia_release("32.0.15.6094").as_deref(), Some("560.94"));
+        assert_eq!(nvidia_release("31.0.15.5222").as_deref(), Some("552.22"));
+        assert_eq!(nvidia_release("27.21.14.5671").as_deref(), Some("456.71"));
+        assert_eq!(nvidia_release("32.0.15.0601").as_deref(), Some("506.01"));
+        assert_eq!(nvidia_release("garbage"), None);
+        assert_eq!(nvidia_release("1.2.3"), None);
+    }
+
+    #[test]
+    fn driver_dates() {
+        assert_eq!(driver_date_iso("8-14-2024").as_deref(), Some("2024-08-14"));
+        assert_eq!(driver_date_iso("12-1-2025").as_deref(), Some("2025-12-01"));
+        assert_eq!(driver_date_iso("13-1-2025"), None);
+        assert_eq!(driver_date_iso("x"), None);
     }
 }

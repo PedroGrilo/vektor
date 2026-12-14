@@ -5,6 +5,8 @@ import { backend } from "../mock";
 import { PageHead, useLoad, useToast } from "../ui";
 import ConfigEditor from "./Cs2Customize";
 import FpsMonitor from "./FpsMonitor";
+import Matches from "./Matches";
+import CrosshairImport from "./CrosshairImport";
 import Cs2Wizard from "./Cs2Wizard";
 
 const WIZARD_DONE_KEY = "vektor.cs2Wizard.done";
@@ -81,6 +83,9 @@ export default function Cs2() {
       </div>
 
       <FpsMonitor />
+      <Matches />
+
+      {account != null && <CrosshairImport key={`x${cfgVersion}`} account={account} running={!!i?.running} onApplied={() => setCfgVersion((v) => v + 1)} />}
 
       <ConfigEditor key={cfgVersion} account={account} running={!!i?.running} presets={presets.data ?? []} />
 

@@ -7,6 +7,7 @@ mod display;
 mod dns;
 mod error;
 mod fps;
+mod matches;
 mod games;
 mod journal;
 mod memory;
@@ -48,6 +49,7 @@ pub fn run() {
             if !LITE {
                 session::spawn_watcher();
                 fps::spawn_watcher();
+                matches::spawn();
                 tray::build(app.handle())?;
             }
             if start_hidden && let Some(w) = app.get_webview_window("main") {
@@ -119,6 +121,12 @@ pub fn run() {
             commands::fps_set_auto,
             commands::fps_history,
             commands::fps_delete,
+            // match history (game state integration)
+            commands::matches_status,
+            commands::matches_install,
+            commands::matches_uninstall,
+            commands::matches_history,
+            commands::matches_delete,
             // app
             commands::app_settings,
             commands::app_set_settings,

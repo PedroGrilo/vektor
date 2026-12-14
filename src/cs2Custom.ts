@@ -24,26 +24,24 @@ export const SECTIONS: Section[] = [
     desc: "Estilo, tamanho, cor e contorno.",
     fields: [
       { key: "cl_crosshairstyle", label: "estilo", kind: "select", def: "4", options: [["4", "Clássica estática"], ["2", "Clássica"], ["3", "Clássica dinâmica"]] },
-      { key: "cl_crosshairsize", label: "tamanho", kind: "range", min: 0, max: 10, step: 0.5, def: "2.5" },
-      { key: "cl_crosshairgap", label: "espaço", kind: "range", min: -5, max: 5, step: 0.5, def: "-1.5" },
-      { key: "cl_crosshairthickness", label: "espessura", kind: "range", min: 0, max: 3, step: 0.1, def: "0.6" },
-      { key: "cl_crosshaircolor", label: "cor", kind: "select", def: "1", options: [["1", "Verde"], ["2", "Amarelo"], ["3", "Azul"], ["4", "Ciano"], ["0", "Vermelho"], ["5", "Personalizada"]] },
+      { key: "cl_crosshair_length", label: "comprimento (px)", kind: "range", min: 0, max: 40, step: 1, def: "5" },
+      { key: "cl_crosshair_gap", label: "espaço (px)", kind: "range", min: -20, max: 20, step: 1, def: "0" },
+      { key: "cl_crosshair_thickness", label: "espessura (px)", kind: "range", min: 0, max: 16, step: 1, def: "1" },
       { key: "cl_crosshaircolor_r", label: "vermelho", kind: "range", min: 0, max: 255, step: 1, def: "0" },
       { key: "cl_crosshaircolor_g", label: "verde", kind: "range", min: 0, max: 255, step: 1, def: "255" },
       { key: "cl_crosshaircolor_b", label: "azul", kind: "range", min: 0, max: 255, step: 1, def: "0" },
+      { key: "cl_crosshaircolor_a", label: "opacidade", kind: "range", min: 0, max: 255, step: 5, def: "255" },
       { key: "cl_crosshair_drawoutline", label: "contorno", kind: "toggle", def: "1" },
-      { key: "cl_crosshair_outlinethickness", label: "espessura do contorno", kind: "range", min: 0, max: 3, step: 0.5, def: "1" },
       { key: "cl_crosshairdot", label: "ponto central", kind: "toggle", def: "0" },
       { key: "cl_crosshair_t", label: "estilo T", kind: "toggle", def: "0" },
-      { key: "cl_crosshairusealpha", label: "transparência", kind: "toggle", def: "1" },
-      { key: "cl_crosshairalpha", label: "opacidade", kind: "range", min: 0, max: 255, step: 5, def: "255" },
       { key: "cl_crosshair_recoil", label: "segue o recuo", kind: "toggle", def: "0" },
     ],
+    // Sizes in pixels: CS2 moved the crosshair to pixel convars in September 2026.
     templates: [
-      { name: "Pequena e fina", values: { cl_crosshairstyle: "4", cl_crosshairsize: "1.5", cl_crosshairgap: "-2", cl_crosshairthickness: "0.5", cl_crosshairdot: "0", cl_crosshair_t: "0" } },
-      { name: "Clássica média", values: { cl_crosshairstyle: "4", cl_crosshairsize: "2.5", cl_crosshairgap: "-1.5", cl_crosshairthickness: "1", cl_crosshairdot: "0", cl_crosshair_t: "0" } },
-      { name: "Só ponto", values: { cl_crosshairstyle: "4", cl_crosshairsize: "0", cl_crosshairgap: "-5", cl_crosshairthickness: "1", cl_crosshairdot: "1", cl_crosshair_t: "0" } },
-      { name: "Grande, alto contraste", values: { cl_crosshairstyle: "4", cl_crosshairsize: "4", cl_crosshairgap: "-1", cl_crosshairthickness: "1", cl_crosshair_drawoutline: "1", cl_crosshair_outlinethickness: "1", cl_crosshaircolor: "4" } },
+      { name: "Pequena e fina", values: { cl_crosshairstyle: "4", cl_crosshair_length: "3", cl_crosshair_gap: "-1", cl_crosshair_thickness: "1", cl_crosshairdot: "0", cl_crosshair_t: "0" } },
+      { name: "Clássica média", values: { cl_crosshairstyle: "4", cl_crosshair_length: "5", cl_crosshair_gap: "0", cl_crosshair_thickness: "1", cl_crosshairdot: "0", cl_crosshair_t: "0" } },
+      { name: "Só ponto", values: { cl_crosshairstyle: "4", cl_crosshair_length: "0", cl_crosshair_gap: "0", cl_crosshair_thickness: "2", cl_crosshairdot: "1", cl_crosshair_t: "0" } },
+      { name: "Grande, alto contraste", values: { cl_crosshairstyle: "4", cl_crosshair_length: "8", cl_crosshair_gap: "1", cl_crosshair_thickness: "2", cl_crosshair_drawoutline: "1", cl_crosshaircolor_r: "0", cl_crosshaircolor_g: "255", cl_crosshaircolor_b: "255", cl_crosshaircolor_a: "255" } },
     ],
   },
   {
@@ -87,6 +85,12 @@ export const SECTIONS: Section[] = [
 ];
 
 export const SECTION_KEYS = new Set(SECTIONS.flatMap((s) => s.fields.map((f) => f.key)));
+
+/** CS:GO-era crosshair convars that CS2 replaced with pixel ones: dropped when a config is rewritten. */
+export const LEGACY_CROSSHAIR = new Set([
+  "cl_crosshairsize", "cl_crosshairgap", "cl_crosshairthickness", "cl_crosshaircolor", "cl_crosshair_outlinethickness",
+  "cl_crosshairusealpha", "cl_crosshairalpha", "cl_fixedcrosshairgap", "cl_crosshairgap_useweaponvalue",
+]);
 
 export const defaults = (s: Section): Record<string, string> => Object.fromEntries(s.fields.map((f) => [f.key, f.def]));
 

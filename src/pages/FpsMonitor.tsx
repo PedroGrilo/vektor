@@ -3,6 +3,7 @@ import { Activity, Loader2, Play, Square, Trash2 } from "lucide-react";
 import type { FpsGraphPoint, FpsSession, FpsStatus } from "../api";
 import { backend } from "../mock";
 import { Toggle, useLoad, usePoll, useToast } from "../ui";
+import { mapName } from "../cs2Maps";
 
 const fmtDur = (s: number) => {
   const m = Math.floor(s / 60);
@@ -144,6 +145,9 @@ function LastSession({ s }: { s: FpsSession }) {
 function SessionHistory({ list, onDelete }: { list: FpsSession[]; onDelete: (id: string) => void }) {
   if (!list.length) return null;
   const best = Math.max(1, ...list.map((s) => s.avgFps));
+  const avg = (xs: FpsSession[]) => (xs.length ? xs.reduce((a, s) => a + s.avgFps, 0) / xs.length : null);
+  const withGm = avg(list.filter((s) => s.gameMode));
+  const without = avg(list.filter((s) => !s.gameMode));
   return (
     <div style={{ marginTop: 18 }}>
       <div className="label" style={{ marginBottom: 8 }}>sessões gravadas</div>
@@ -152,6 +156,10 @@ function SessionHistory({ list, onDelete }: { list: FpsSession[]; onDelete: (id:
           <div key={s.id} className="row" style={{ gap: 14, padding: "7px 4px", borderBottom: "1px solid var(--line)" }}>
             <span className="mono faint" style={{ width: 128, fontSize: 12 }}>{new Date(s.date).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" })}</span>
             <span className="mono faint" style={{ width: 84, fontSize: 12 }}>{fmtDur(s.durationS)}</span>
+            <span style={{ width: 120, fontSize: 12 }}>
+              {s.map ? mapName(s.map) : <span className="faint">—</span>}
+              {s.gameMode && <span className="chip on" style={{ marginLeft: 6, fontSize: 10, padding: "1px 6px" }} title="Modo Jogo ativo">MJ</span>}
+            </span>
             <div style={{ flex: 1 }}><div className="bar"><i style={{ width: `${(s.avgFps / best) * 100}%` }} /></div></div>
             <span className="mono" style={{ width: 56, textAlign: "right" }}>{f0(s.avgFps)}</span>
             <span className="mono" style={{ width: 56, textAlign: "right", color: "var(--accent-2)" }}>{f0(s.p1Fps)}</span>
@@ -161,7 +169,13 @@ function SessionHistory({ list, onDelete }: { list: FpsSession[]; onDelete: (id:
           </div>
         ))}
       </div>
-      <div className="sub mono" style={{ marginTop: 8, fontSize: 11 }}>colunas: duração · média · 1% low · 0.1% low · stutters</div>
+      {withGm != null && without != null && (
+        <div className="callout info" style={{ marginTop: 10 }}>
+          <Activity size={18} />
+          <span>Com Modo Jogo: média <b>{f0(withGm)}</b> FPS · sem: <b>{f0(without)}</b> FPS ({withGm >= without ? "+" : ""}{f0(((withGm - without) / without) * 100)}%). Compara sessões no mesmo mapa para ser justo.</span>
+        </div>
+      )}
+      <div className="sub mono" style={{ marginTop: 8, fontSize: 11 }}>colunas: duração · mapa (MJ = Modo Jogo ativo) · média · 1% low · 0.1% low · stutters</div>
     </div>
   );
 }

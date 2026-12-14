@@ -35,6 +35,12 @@ pub struct FpsSession {
     pub p1_fps: f64,
     pub p01_fps: f64,
     pub stutters: u64,
+    /// map being played when the recording ended (from Game State Integration)
+    #[serde(default)]
+    pub map: Option<String>,
+    /// Vektor's Game Mode was active
+    #[serde(default)]
+    pub game_mode: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -117,7 +123,7 @@ fn write_json<T: Serialize>(path: &std::path::Path, v: &T) -> Result<()> {
 fn parse_sessions(bytes: &[u8]) -> Vec<FpsSession> {
     let mut v: Vec<FpsSession> = serde_json::from_slice(bytes).unwrap_or_default();
     v.retain(|s| {
-        !s.id.is_empty() && [s.duration_s, s.avg_fps, s.p1_fps, s.p01_fps].iter().all(|x| x.is_finite() && *x >= 0.0)
+        !s.id.is_empty() && s.map.as_ref().is_none_or(|m| m.len() <= 64) && [s.duration_s, s.avg_fps, s.p1_fps, s.p01_fps].iter().all(|x| x.is_finite() && *x >= 0.0)
     });
     v.truncate(MAX_SESSIONS);
     v
@@ -201,6 +207,8 @@ fn finish(st: &mut State) {
         p1_fps: sum.p1_fps,
         p01_fps: sum.p01_fps,
         stutters: sum.stutters,
+        map: crate::matches::current_map(),
+        game_mode: crate::session::active_game().is_some(),
     };
     if sum.duration_s >= MIN_SAVE_S
         && let Err(e) = save_session(s.clone())
@@ -208,6 +216,11 @@ fn finish(st: &mut State) {
         st.error = Some(format!("não foi possível guardar a sessão: {e}"));
     }
     st.last = Some(s);
+}
+
+/// Whole-recording numbers so far, if recording.
+pub fn live_summary() -> Option<Summary> {
+    lock(&REC).as_ref().and_then(Recorder::summary)
 }
 
 pub fn status() -> FpsStatus {

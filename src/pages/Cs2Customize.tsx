@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, Copy, Loader2, Plus, Sparkles, Target, Trash2 } from "lucide-react";
 import type { ConfigPreset, Cs2Config, VideoSettings } from "../api";
-import { QUICK_BINDS, SECTIONS, SECTION_KEYS, type Field, type Section, type SectionId, cmPer360, consoleLine, defaults, pick } from "../cs2Custom";
+import { LEGACY_CROSSHAIR, QUICK_BINDS, SECTIONS, SECTION_KEYS, type Field, type Section, type SectionId, cmPer360, consoleLine, defaults, pick } from "../cs2Custom";
 import { backend } from "../mock";
 import { Toggle, useLoad, useToast } from "../ui";
 
@@ -15,7 +15,8 @@ const DPI_KEY = "vektor.cs2.dpi";
 /** undefined = follow the base preset, null = off (leave the in-game value), object = user values. */
 type Custom = Partial<Record<SectionId, Record<string, string> | null>>;
 
-const withoutSections = (c: Record<string, string>) => Object.fromEntries(Object.entries(c).filter(([k]) => !SECTION_KEYS.has(k)));
+// Also drops the old CS:GO crosshair convars, which CS2 no longer has.
+const withoutSections = (c: Record<string, string>) => Object.fromEntries(Object.entries(c).filter(([k]) => !SECTION_KEYS.has(k) && !LEGACY_CROSSHAIR.has(k)));
 
 export default function ConfigEditor({ account, running, presets }: { account: number | null; running: boolean; presets: ConfigPreset[] }) {
   const current = useLoad(() => (account === null ? Promise.resolve(null) : backend.cs2ReadConfig(account)), [account]);
@@ -128,14 +129,6 @@ function BaseCard({ on, onClick, title, desc, chips }: { on: boolean; onClick: (
 const decimals = (step: number) => (String(step).split(".")[1] ?? "").length;
 const fmt = (n: number, step: number) => String(Number(n.toFixed(decimals(step))));
 
-/** Fields that only matter when another one is set. */
-function hidden(key: string, v: Record<string, string>) {
-  if (key.startsWith("cl_crosshaircolor_")) return v.cl_crosshaircolor !== "5";
-  if (key === "cl_crosshair_outlinethickness") return v.cl_crosshair_drawoutline !== "1";
-  if (key === "cl_crosshairalpha") return v.cl_crosshairusealpha !== "1";
-  return false;
-}
-
 function SectionPanel({ section: s, values, onToggle, onChange }: {
   section: Section; values: Record<string, string> | null; onToggle: (on: boolean) => void; onChange: (v: Record<string, string>) => void;
 }) {
@@ -173,7 +166,7 @@ function SectionPanel({ section: s, values, onToggle, onChange }: {
           <div className="custom-grid">
             {s.id === "crosshair" && <CrosshairPreview v={values} />}
             <div className="custom-fields">
-              {s.fields.filter((f) => !hidden(f.key, values)).map((f) => <FieldRow key={f.key} f={f} value={values[f.key] ?? f.def} onChange={(v) => set(f.key, v)} />)}
+              {s.fields.map((f) => <FieldRow key={f.key} f={f} value={values[f.key] ?? f.def} onChange={(v) => set(f.key, v)} />)}
               {s.id === "mouse" && <MouseStats sens={Number(values.sensitivity)} />}
             </div>
           </div>
@@ -204,17 +197,16 @@ function FieldRow({ f, value, onChange }: { f: Field; value: string; onChange: (
   );
 }
 
-const COLORS: Record<string, [number, number, number]> = { "0": [250, 50, 50], "1": [50, 250, 50], "2": [250, 250, 50], "3": [50, 50, 250], "4": [50, 250, 250] };
-
 function CrosshairPreview({ v }: { v: Record<string, string> }) {
   const n = (k: string) => Number(v[k] ?? 0);
-  const [r, g, b] = v.cl_crosshaircolor === "5" ? [n("cl_crosshaircolor_r"), n("cl_crosshaircolor_g"), n("cl_crosshaircolor_b")] : COLORS[v.cl_crosshaircolor] ?? COLORS["1"];
-  const alpha = v.cl_crosshairusealpha === "1" ? n("cl_crosshairalpha") / 255 : 1;
+  const [r, g, b] = [n("cl_crosshaircolor_r"), n("cl_crosshaircolor_g"), n("cl_crosshaircolor_b")];
+  const alpha = (v.cl_crosshaircolor_a === undefined ? 255 : n("cl_crosshaircolor_a")) / 255;
+  // Pixel convars, drawn 3x so a few pixels stay visible.
   const u = 3;
-  const len = n("cl_crosshairsize") * u * 2;
-  const gap = Math.max(0, (n("cl_crosshairgap") + 5) * u * 0.8);
-  const th = Math.max(1, n("cl_crosshairthickness") * u * 2);
-  const ol = v.cl_crosshair_drawoutline === "1" ? Math.max(0.5, n("cl_crosshair_outlinethickness")) * 1.5 : 0;
+  const len = n("cl_crosshair_length") * u;
+  const gap = Math.max(0, (n("cl_crosshair_gap") + 4) * u);
+  const th = Math.max(1, n("cl_crosshair_thickness") * u);
+  const ol = v.cl_crosshair_drawoutline === "1" ? 2 : 0;
   const c = 80;
   const rects: [number, number, number, number][] = [];
   if (len > 0) {

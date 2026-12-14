@@ -143,3 +143,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .fps-graph polyline { fill: none; stroke: var(--accent); stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .fps-graph .avg { stroke: var(--text-faint); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
 .fps-graph .hitch { stroke: var(--danger); opacity: .45; vector-effect: non-scaling-stroke; }
+
+/* ---------- matches ---------- */
+.map-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.map-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.map-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin-top: 8px; font-size: 13px; }
+.map-stats i { display: block; font-style: normal; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; }

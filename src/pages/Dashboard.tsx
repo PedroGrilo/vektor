@@ -4,6 +4,7 @@ import type { PageId } from "../App";
 import { backend } from "../mock";
 import { Gauge, PageHead, useLiveStats, useLoad, useToast } from "../ui";
 import WinUtilCard from "../WinUtil";
+import DriverCheck from "../DriverCheck";
 
 export default function Dashboard({ go }: { go: (p: PageId) => void }) {
   const toast = useToast();
@@ -88,9 +89,11 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
 
       <div className="grid-3" style={{ marginTop: 16 }}>
         <Spec icon={<Cpu size={18} />} label="Processador" value={s?.cpu.name ?? "—"} extra={s ? `${s.cpu.cores} núcleos · ${s.cpu.threads} threads${s.cpu.zenGen ? ` · Zen ${s.cpu.zenGen}` : ""}` : ""} />
-        <Spec icon={<MonitorCog size={18} />} label="Gráfica" value={s?.gpus[0]?.name ?? "—"} extra={s?.gpus[0] ? `${s.gpus[0].vramMb ? `${Math.round(s.gpus[0].vramMb / 1024)} GB · ` : ""}driver ${s.gpus[0].driverVersion ?? "?"}` : ""} />
+        <Spec icon={<MonitorCog size={18} />} label="Gráfica" value={s?.gpus[0]?.name ?? "—"} extra={s?.gpus[0] ? `${s.gpus[0].vramMb ? `${Math.round(s.gpus[0].vramMb / 1024)} GB · ` : ""}driver ${s.gpus[0].driverLabel ?? s.gpus[0].driverVersion ?? "?"}` : ""} />
         <Spec icon={<MemoryStick size={18} />} label="Sistema" value={s ? `${s.osName}` : "—"} extra={s ? `build ${s.osBuild} · ${s.ramTotalGb} GB RAM` : ""} />
       </div>
+
+      {s && <DriverCheck gpus={s.gpus} />}
 
       {!__LITE__ && (
         <div className="panel row" style={{ gap: 16, marginTop: 16 }}>

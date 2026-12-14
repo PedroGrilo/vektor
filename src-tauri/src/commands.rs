@@ -2,7 +2,7 @@
 //! Blocking work runs on the blocking thread pool so the UI never stalls.
 
 use crate::error::{Error, Result};
-use crate::{appsettings, cleanup, cs2, diagnostics, display, dns, fps, games, journal, memory, nvidia, session, startup, system, tweaks, updates, win, winutil};
+use crate::{appsettings, cleanup, cs2, diagnostics, display, dns, fps, games, matches, journal, memory, nvidia, session, startup, system, tweaks, updates, win, winutil};
 
 async fn blocking<T, F>(f: F) -> Result<T>
 where
@@ -253,6 +253,33 @@ pub async fn fps_history() -> Result<Vec<fps::FpsSession>> {
 #[tauri::command]
 pub async fn fps_delete(id: String) -> Result<Vec<fps::FpsSession>> {
     blocking(move || fps::delete(&id)).await
+}
+
+// ---------- matches ----------
+
+#[tauri::command]
+pub async fn matches_status() -> Result<matches::MatchesStatus> {
+    blocking(|| Ok(matches::status())).await
+}
+
+#[tauri::command]
+pub async fn matches_install() -> Result<matches::MatchesStatus> {
+    blocking(matches::install).await
+}
+
+#[tauri::command]
+pub async fn matches_uninstall() -> Result<matches::MatchesStatus> {
+    blocking(matches::uninstall).await
+}
+
+#[tauri::command]
+pub async fn matches_history() -> Result<Vec<matches::tracker::MatchRecord>> {
+    blocking(matches::history).await
+}
+
+#[tauri::command]
+pub async fn matches_delete(id: String) -> Result<Vec<matches::tracker::MatchRecord>> {
+    blocking(move || matches::delete(&id)).await
 }
 
 // ---------- app ----------
