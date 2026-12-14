@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Crosshair, Cpu, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import type { NvCs2Options, NvGlobalOptions, NvidiaStatus } from "../api";
 import { backend } from "../mock";
-import { PageHead, Toggle, useLoad, useToast } from "../ui";
+import { PageHead, Toggle } from "../ui";
+import { useLoad, useToast } from "../hooks";
 
 const OPTIONS: { key: keyof NvGlobalOptions; title: string; desc: string }[] = [
   { key: "lowLatency", title: "Modo de baixa latência", desc: "Máximo de 1 frame pré-renderizado. Menos input lag em jogos limitados pela GPU." },

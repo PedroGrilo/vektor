@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, ClipboardCopy, Crosshair, Loader2 } from "lucide-react";
 import type { VideoSettings } from "../api";
 import { backend } from "../mock";
-import { useLoad, useToast } from "../ui";
+import { useLoad, useToast } from "../hooks";
 import { LEGACY_CROSSHAIR, consoleLine } from "../cs2Custom";
 import { CrosshairCodeError, decodeCrosshairCode, encodeCs2, type DecodedCrosshair } from "../crosshairCode";
 

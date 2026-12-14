@@ -2,7 +2,8 @@ import { useState } from "react";
 import { ArrowRight, Cpu, Gamepad2, MemoryStick, MonitorCog, Rocket, ShieldCheck } from "lucide-react";
 import type { PageId } from "../App";
 import { backend } from "../mock";
-import { Gauge, PageHead, useLiveStats, useLoad, useToast } from "../ui";
+import { Gauge, PageHead } from "../ui";
+import { useLiveStats, useLoad, useToast } from "../hooks";
 import WinUtilCard from "../WinUtil";
 import DriverCheck from "../DriverCheck";
 

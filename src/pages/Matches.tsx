@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Loader2, Swords, Trash2 } from "lucide-react";
 import type { MatchRecord, MatchesStatus } from "../api";
 import { backend } from "../mock";
-import { Toggle, useLoad, usePoll, useToast } from "../ui";
+import { Toggle } from "../ui";
+import { useLoad, usePoll, useToast } from "../hooks";
 import { mapName } from "../cs2Maps";
 
 const RESULT: Record<MatchRecord["result"], { label: string; color: string }> = {

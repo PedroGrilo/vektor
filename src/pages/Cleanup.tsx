@@ -1,18 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { AlertTriangle, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { backend } from "../mock";
-import { PageHead, fmtBytes, useLoad, useToast } from "../ui";
+import { PageHead } from "../ui";
+import { fmtBytes, useLoad, useToast } from "../hooks";
 
 export default function Cleanup() {
   const toast = useToast();
   const scan = useLoad(() => backend.cleanScan());
-  const [sel, setSel] = useState<Set<string>>(new Set());
+  // The user's selection belongs to one scan; a new scan starts from the recommended targets.
+  const [picked, setPicked] = useState<{ scan: unknown; set: Set<string> } | null>(null);
+  const sel = useMemo(
+    () => (picked && picked.scan === scan.data ? picked.set : new Set((scan.data ?? []).filter((t) => t.recommended && t.available).map((t) => t.id))),
+    [picked, scan.data],
+  );
+  const setSel = (f: (s: Set<string>) => Set<string>) => setPicked({ scan: scan.data, set: f(sel) });
   const [busy, setBusy] = useState(false);
-
-  // Default selection = recommended targets that have something to clean.
-  useEffect(() => {
-    if (scan.data) setSel(new Set(scan.data.filter((t) => t.recommended && t.available).map((t) => t.id)));
-  }, [scan.data]);
 
   const total = useMemo(
     () => (scan.data ?? []).filter((t) => sel.has(t.id)).reduce((a, t) => a + t.sizeBytes, 0),

@@ -3,7 +3,8 @@ import { ArrowUpCircle, Crosshair, Gamepad2, Network as NetworkIcon, Power, Rock
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { inTauri } from "./api";
 import { backend } from "./mock";
-import { ToastProvider, useLiveStats } from "./ui";
+import { ToastProvider } from "./ui";
+import { useLiveStats } from "./hooks";
 import { startAutoUpdateChecks, useUpdate } from "./updates";
 import Dashboard from "./pages/Dashboard";
 import Optimize from "./pages/Optimize";

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Check, Copy, Gauge as GaugeIcon, Loader2, Play, Trash2, Wand2 } from "lucide-react";
 import type { BenchRecord, BenchStatus } from "../api";
 import { backend } from "../mock";
-import { PageHead, useLoad, useToast } from "../ui";
+import { PageHead } from "../ui";
+import { useLoad, useToast } from "../hooks";
 import ConfigEditor from "./Cs2Customize";
 import FpsMonitor from "./FpsMonitor";
 import Matches from "./Matches";
@@ -16,15 +17,13 @@ export default function Cs2() {
   const inst = useLoad(() => backend.cs2Detect());
   const presets = useLoad(() => backend.cs2Presets());
   const launchOpts = useLoad(() => backend.cs2RecommendedLaunchOptions());
-  const [account, setAccount] = useState<number | null>(null);
+  const [picked, setAccount] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const [wizard, setWizard] = useState(() => !localStorage.getItem(WIZARD_DONE_KEY));
   const [cfgVersion, setCfgVersion] = useState(0);
 
   const users = inst.data?.users ?? [];
-  useEffect(() => {
-    if (account === null && users.length) setAccount((users.find((u) => u.mostRecent) ?? users[0]).accountId);
-  }, [users, account]);
+  const account = picked ?? (users.find((u) => u.mostRecent) ?? users[0])?.accountId ?? null;
 
   const copy = async () => {
     if (!launchOpts.data) return;

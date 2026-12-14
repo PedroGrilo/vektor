@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CircleAlert, Loader2, MemoryStick, Power, Wand2, Zap } from "lucide-react";
 import type { MemoryConfig, MemoryStatus } from "../api";
 import { backend } from "../mock";
 import { nominalGb, suggestedRules } from "../suggest";
-import { PageHead, Toggle, fmtMb, usePoll, useToast } from "../ui";
+import { PageHead, Toggle } from "../ui";
+import { fmtMb, usePoll, useToast } from "../hooks";
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString("pt-PT");
 const SERVICE = __LITE__ ? "VektorLiteMemory" : "VektorMemory";
@@ -21,12 +22,10 @@ export default function Memory() {
       throw e;
     }
   }, 2000);
-  const [cfg, setCfg] = useState<MemoryConfig | null>(null);
+  // Edited copy; until the user changes something, the saved config is shown.
+  const [edited, setCfg] = useState<MemoryConfig | null>(null);
+  const cfg = edited ?? s?.config ?? null;
   const [busy, setBusy] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (s && !cfg) setCfg(s.config);
-  }, [s, cfg]);
 
   // Every action returns the fresh status, so the page updates without waiting for the next poll.
   const act = async (key: string, fn: () => Promise<MemoryStatus>, ok: string) => {

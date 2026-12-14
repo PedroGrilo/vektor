@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Cpu, Gamepad2, Loader2, MonitorUp, Palette, Power, Save, Square, Trash2, XCircle } from "lucide-react";
 import type { PageId } from "../App";
 import type { DisplayMode, SessionConfig } from "../api";
 import { backend } from "../mock";
-import { PageHead, Toggle, useLoad, usePoll, useToast } from "../ui";
+import { PageHead, Toggle } from "../ui";
+import { useLoad, usePoll, useToast } from "../hooks";
 
 const modeKey = (m: DisplayMode) => `${m.width}x${m.height}@${m.refresh}`;
 
@@ -14,12 +15,10 @@ export default function GameMode({ go }: { go: (p: PageId) => void }) {
   const displays = useLoad(() => backend.displayList());
   const apps = useLoad(() => backend.listBackgroundApps());
   const vib = useLoad(() => backend.vibranceInfo());
-  const [cfg, setCfg] = useState<SessionConfig | null>(null);
+  // Edited copy; until the user changes something, the saved config is shown.
+  const [edited, setCfg] = useState<SessionConfig | null>(null);
+  const cfg = edited ?? live?.config ?? null;
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (live && !cfg) setCfg(live.config);
-  }, [live, cfg]);
 
   const primary = displays.data?.find((d) => d.primary) ?? displays.data?.[0];
   // Selectable apps = running known apps + ones already chosen (may not be running now).

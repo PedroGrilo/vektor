@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, Check, Copy, Cpu, Loader2, Monito
 import type { ConfigPreset, Cs2Install, DisplayInfo, DisplayMode, SystemInfo } from "../api";
 import { personal } from "../cs2Custom";
 import { backend } from "../mock";
-import { useLoad, useToast } from "../ui";
+import { useLoad, useToast } from "../hooks";
 
 const STEPS = ["Verificar", "O teu PC", "Objetivo", "Resolução", "Extras", "Aplicar"] as const;
 

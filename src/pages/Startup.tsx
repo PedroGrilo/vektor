@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Loader2, Lock, Power, RefreshCw } from "lucide-react";
 import type { StartupEntry } from "../api";
 import { backend } from "../mock";
-import { PageHead, Toggle, useLoad, useToast } from "../ui";
+import { PageHead, Toggle } from "../ui";
+import { useLoad, useToast } from "../hooks";
 
 export default function Startup() {
   const toast = useToast();

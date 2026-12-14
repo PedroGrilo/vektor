@@ -3,7 +3,8 @@ import { HelpCircle, Loader2, Sparkles, XCircle } from "lucide-react";
 import type { ProcInfo, TweakCategory, TweakInfo } from "../api";
 import { backend } from "../mock";
 import { ensureRestorePoint } from "../safety";
-import { PageHead, RiskChip, Toggle, useLoad, useToast } from "../ui";
+import { PageHead, RiskChip, Toggle } from "../ui";
+import { useLoad, useToast } from "../hooks";
 
 const CATS: { id: TweakCategory | "all"; label: string }[] = [
   { id: "all", label: "Todas" },

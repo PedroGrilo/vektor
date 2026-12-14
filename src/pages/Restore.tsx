@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { History, LifeBuoy, Loader2, RotateCcw } from "lucide-react";
 import { backend } from "../mock";
-import { PageHead, useLoad, useToast } from "../ui";
+import { PageHead } from "../ui";
+import { useLoad, useToast } from "../hooks";
 
 export default function Restore() {
   const toast = useToast();

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Loader2, TerminalSquare, TriangleAlert } from "lucide-react";
 import { backend } from "./mock";
-import { useToast } from "./ui";
+import { useToast } from "./hooks";
 
 /** Card that opens Chris Titus Tech's WinUtil (`irm https://christitus.com/win | iex`) after one confirmation. */
 export default function WinUtilCard() {

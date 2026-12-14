@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Activity, Loader2, Play, Square, Trash2 } from "lucide-react";
 import type { FpsGraphPoint, FpsSession, FpsStatus } from "../api";
 import { backend } from "../mock";
-import { Toggle, useLoad, usePoll, useToast } from "../ui";
+import { Toggle } from "../ui";
+import { useLoad, usePoll, useToast } from "../hooks";
 import { mapName } from "../cs2Maps";
 
 const fmtDur = (s: number) => {

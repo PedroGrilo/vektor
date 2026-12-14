@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Activity, Check, Loader2, RotateCcw, Wifi } from "lucide-react";
 import type { DnsResult, TweakInfo } from "../api";
 import { backend } from "../mock";
-import { PageHead, RiskChip, Toggle, useLoad, useToast } from "../ui";
+import { PageHead, RiskChip, Toggle } from "../ui";
+import { useLoad, useToast } from "../hooks";
 
 export default function Network() {
   const toast = useToast();

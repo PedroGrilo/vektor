@@ -3,7 +3,8 @@ import { ArrowUpCircle, CircleCheck, FileArchive, Info, Loader2, RefreshCw } fro
 import { AUTHOR_URL, PROJECT_URL, openUrl } from "../api";
 import type { AppSettings } from "../api";
 import { backend } from "../mock";
-import { PageHead, Toggle, useLoad, useToast } from "../ui";
+import { PageHead, Toggle } from "../ui";
+import { useLoad, useToast } from "../hooks";
 import { checkForUpdate, installUpdate, useUpdate } from "../updates";
 
 const ALL_ROWS: { key: keyof AppSettings; title: string; desc: string }[] = [

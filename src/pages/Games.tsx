@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { Gamepad2, Loader2, Plus, RefreshCw, Rocket, RotateCcw, Search, Trash2 } from "lucide-react";
 import type { GameInfo, GameSource, GameTweakKind } from "../api";
 import { backend } from "../mock";
-import { PageHead, Toggle, useLoad, useToast } from "../ui";
+import { PageHead, Toggle } from "../ui";
+import { useLoad, useToast } from "../hooks";
 
 const SOURCE: Record<GameSource, string> = {
   steam: "Steam",

@@ -3,7 +3,8 @@ import { Check, Copy, Loader2, Plus, Sparkles, Target, Trash2 } from "lucide-rea
 import type { ConfigPreset, Cs2Config, VideoSettings } from "../api";
 import { LEGACY_CROSSHAIR, QUICK_BINDS, SECTIONS, SECTION_KEYS, type Field, type Section, type SectionId, cmPer360, consoleLine, defaults, pick } from "../cs2Custom";
 import { backend } from "../mock";
-import { Toggle, useLoad, useToast } from "../ui";
+import { Toggle } from "../ui";
+import { useLoad, useToast } from "../hooks";
 
 const TAG_LABEL: Record<ConfigPreset["tag"], string> = {
   fps: "FPS", competitive: "competitivo", visibility: "visibilidade", lowend: "PC modesto",
