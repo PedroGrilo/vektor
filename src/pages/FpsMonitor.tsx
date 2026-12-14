@@ -39,28 +39,28 @@ export default function FpsMonitor() {
 
   const live = st?.live;
   const elapsed = live?.durationS ?? 0;
-  const state = !st ? "…" : st.recording ? `a gravar · ${fmtDur(elapsed)}` : st.auto ? (st.gameRunning ? "parado" : "à espera do CS2") : "parado";
+  const state = !st ? "…" : st.recording ? `a gravar · ${fmtDur(elapsed)}` : st.auto ? (st.gameRunning ? "parado" : "à espera de um jogo") : "parado";
 
   return (
     <div className="panel corners" style={{ marginTop: 16 }}>
       <div className="row between wrap" style={{ gap: 12 }}>
         <div>
           <h3 className="row" style={{ gap: 8 }}><Activity size={16} color="var(--accent)" />Monitor de FPS</h3>
-          <div className="sub">FPS real enquanto jogas, com 1% low e stutters. Cada partida fica guardada para comparares.</div>
+          <div className="sub">FPS real enquanto jogas, com 1% low e stutters. Cada sessão fica guardada para comparares.{st?.game ? <> Jogo: <b>{st.game}</b>.</> : null}</div>
         </div>
         <div className="row" style={{ gap: 12 }}>
           <span className={`chip ${st?.recording ? "on" : ""}`}>{st?.recording && <span className="dot" />}{state}</span>
           {st?.recording
             ? <button className="btn" disabled={busy} onClick={() => act(backend.fpsStop)}>{busy ? <Loader2 size={15} className="spin" /> : <Square size={14} />} Parar</button>
             : <button className="btn primary" disabled={busy || !st?.supported || !st.gameRunning} onClick={() => act(backend.fpsStart)}
-                title={st && !st.gameRunning ? "Abre o CS2 primeiro" : undefined}>
+                title={st && !st.gameRunning ? "Abre um jogo primeiro" : undefined}>
                 {busy ? <Loader2 size={15} className="spin" /> : <Play size={15} />} Gravar agora
               </button>}
         </div>
       </div>
 
       <div className="row between" style={{ marginTop: 14, gap: 12 }}>
-        <span style={{ fontSize: 13.5 }}>Gravar automaticamente sempre que o CS2 abrir</span>
+        <span style={{ fontSize: 13.5 }}>Gravar automaticamente sempre que um jogo abrir</span>
         <Toggle on={!!st?.auto} disabled={!st?.supported} label="Gravar automaticamente" onChange={(on) => act(() => backend.fpsSetAuto(on))} />
       </div>
 
@@ -79,8 +79,8 @@ export default function FpsMonitor() {
       {!st?.recording && st?.last && <LastSession s={st.last} />}
 
       <div className="sub" style={{ marginTop: 12 }}>
-        Conta os frames que o jogo entrega ao Windows (ETW, o mesmo método do PresentMon) — nada é injetado no CS2. Funciona com DirectX, o modo
-        predefinido; com <span className="mono">-vulkan</span> não aparecem frames. Para ver o FPS dentro do jogo, liga “mostrar FPS” em HUD e radar.
+        Conta os frames que o jogo entrega ao Windows (ETW, o mesmo método do PresentMon) — nada é injetado no jogo. Grava o CS2 e qualquer jogo da tua biblioteca ou do Modo Jogo.
+        Funciona com DirectX; jogos em Vulkan ou OpenGL (e o CS2 com <span className="mono">-vulkan</span>) não aparecem. No CS2, para ver o FPS dentro do jogo, liga “mostrar FPS” em HUD e radar.
       </div>
 
       <SessionHistory list={hist.data ?? []} onDelete={async (id) => {
@@ -147,8 +147,13 @@ function SessionHistory({ list, onDelete }: { list: FpsSession[]; onDelete: (id:
   if (!list.length) return null;
   const best = Math.max(1, ...list.map((s) => s.avgFps));
   const avg = (xs: FpsSession[]) => (xs.length ? xs.reduce((a, s) => a + s.avgFps, 0) / xs.length : null);
-  const withGm = avg(list.filter((s) => s.gameMode));
-  const without = avg(list.filter((s) => !s.gameMode));
+  // Game Mode on vs off, only within the same game (different games are not comparable).
+  const gmRows = [...new Set(list.map((s) => s.game))].flatMap((game) => {
+    const of = list.filter((s) => s.game === game);
+    const on = avg(of.filter((s) => s.gameMode));
+    const off = avg(of.filter((s) => !s.gameMode));
+    return on != null && off != null ? [{ game, on, off }] : [];
+  });
   return (
     <div style={{ marginTop: 18 }}>
       <div className="label" style={{ marginBottom: 8 }}>sessões gravadas</div>
@@ -158,7 +163,7 @@ function SessionHistory({ list, onDelete }: { list: FpsSession[]; onDelete: (id:
             <span className="mono faint" style={{ width: 128, fontSize: 12 }}>{new Date(s.date).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" })}</span>
             <span className="mono faint" style={{ width: 84, fontSize: 12 }}>{fmtDur(s.durationS)}</span>
             <span style={{ width: 120, fontSize: 12 }}>
-              {s.map ? mapName(s.map) : <span className="faint">—</span>}
+              {s.map ? mapName(s.map) : s.game !== "Counter-Strike 2" ? s.game : <span className="faint">—</span>}
               {s.gameMode && <span className="chip on" style={{ marginLeft: 6, fontSize: 10, padding: "1px 6px" }} title="Modo Jogo ativo">MJ</span>}
             </span>
             <div style={{ flex: 1 }}><div className="bar"><i style={{ width: `${(s.avgFps / best) * 100}%` }} /></div></div>
@@ -170,13 +175,13 @@ function SessionHistory({ list, onDelete }: { list: FpsSession[]; onDelete: (id:
           </div>
         ))}
       </div>
-      {withGm != null && without != null && (
-        <div className="callout info" style={{ marginTop: 10 }}>
+      {gmRows.map((r) => (
+        <div key={r.game} className="callout info" style={{ marginTop: 10 }}>
           <Activity size={18} />
-          <span>Com Modo Jogo: média <b>{f0(withGm)}</b> FPS · sem: <b>{f0(without)}</b> FPS ({withGm >= without ? "+" : ""}{f0(((withGm - without) / without) * 100)}%). Compara sessões no mesmo mapa para ser justo.</span>
+          <span>{r.game} com Modo Jogo: média <b>{f0(r.on)}</b> FPS · sem: <b>{f0(r.off)}</b> FPS ({r.on >= r.off ? "+" : ""}{f0(((r.on - r.off) / r.off) * 100)}%).{r.game === "Counter-Strike 2" ? " Compara sessões no mesmo mapa para ser justo." : ""}</span>
         </div>
-      )}
-      <div className="sub mono" style={{ marginTop: 8, fontSize: 11 }}>colunas: duração · mapa (MJ = Modo Jogo ativo) · média · 1% low · 0.1% low · stutters</div>
+      ))}
+      <div className="sub mono" style={{ marginTop: 8, fontSize: 11 }}>colunas: duração · mapa ou jogo (MJ = Modo Jogo ativo) · média · 1% low · 0.1% low · stutters</div>
     </div>
   );
 }

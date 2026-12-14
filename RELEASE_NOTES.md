@@ -1,8 +1,10 @@
-## Vektor 1.5.1
+## Vektor 1.6.0
 
-### Melhorias
-- As páginas Limpeza, Memória, Modo Jogo e CS2 carregam a configuração sem renderizações a mais: menos trabalho para a interface ao abrir cada página.
-- Arrumação interna do código da interface (sem mudanças visíveis).
+### Novidades
+- **Monitor de FPS para todos os jogos**: além do CS2, grava qualquer jogo da tua biblioteca (Steam, Epic, GOG, Ubisoft, Riot e os que adicionaste) ou do Modo Jogo. Está agora também na página Jogos.
+- Com "Gravar automaticamente" ligado, grava o primeiro jogo conhecido que abrir.
+- O histórico mostra o jogo de cada sessão, e a comparação "com e sem Modo Jogo" é feita por jogo.
 
 ### Notas
-- Esta versão não muda nenhuma otimização. Se já tens a 1.5.0 a funcionar, não muda nada no jogo.
+- Funciona com jogos DirectX. Jogos em Vulkan ou OpenGL não aparecem.
+- Nada é injetado no jogo: os frames são contados a partir dos eventos do próprio Windows, como no PresentMon.

@@ -157,6 +157,8 @@ export interface FpsStatus {
   recording: boolean;
   auto: boolean;
   gameRunning: boolean;
+  /** game being recorded, or else the known game that is running */
+  game: string | null;
   since: string | null;
   fpsNow: number;
   live: FpsSummary | null;

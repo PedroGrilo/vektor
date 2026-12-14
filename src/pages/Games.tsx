@@ -3,6 +3,7 @@ import { Gamepad2, Loader2, Plus, RefreshCw, Rocket, RotateCcw, Search, Trash2 }
 import type { GameInfo, GameSource, GameTweakKind } from "../api";
 import { backend } from "../mock";
 import { PageHead, Toggle } from "../ui";
+import FpsMonitor from "./FpsMonitor";
 import { useLoad, useToast } from "../hooks";
 
 const SOURCE: Record<GameSource, string> = {
@@ -154,6 +155,7 @@ export default function Games() {
           Removeste um jogo por engano? <a onClick={() => run("unhide", async () => { await backend.gamesUnhideAll(); await list.reload(); })}>Mostrar os jogos escondidos</a>.
         </div>
       )}
+      {!__LITE__ && <FpsMonitor />}
     </>
   );
 }

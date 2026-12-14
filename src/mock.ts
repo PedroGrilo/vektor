@@ -103,6 +103,7 @@ let fpsLast: FpsSession | null = null;
 let fpsSessions: FpsSession[] = [
   { id: "f2", date: "2026-12-13T21:40:00Z", game: "Counter-Strike 2", durationS: 2710, avgFps: 418.2, p1Fps: 196.4, p01Fps: 121.7, stutters: 38, map: "de_mirage", gameMode: true },
   { id: "f1", date: "2026-12-12T20:05:00Z", game: "Counter-Strike 2", durationS: 1984, avgFps: 371.9, p1Fps: 162.0, p01Fps: 88.3, stutters: 112, map: "de_ancient", gameMode: false },
+  { id: "f0", date: "2026-12-10T19:30:00Z", game: "Apex Legends", durationS: 3120, avgFps: 211.4, p1Fps: 118.2, p01Fps: 71.5, stutters: 64, map: null, gameMode: true },
 ];
 const fpsSession = (): FpsSession => {
   const d = (Date.now() - fpsSince!) / 1000;
@@ -118,7 +119,7 @@ const fpsStatus = (): FpsStatus => {
   return { supported: true, recording: rec, auto: fpsAuto, gameRunning: true, since: rec ? new Date(fpsSince!).toISOString() : null,
     fpsNow: rec ? 390 + Math.random() * 40 : 0,
     live: rec && d > 2 ? { frames: Math.round(d * 400), durationS: d, avgFps: 402.6, p1Fps: 188.1, p01Fps: 117.9, stutters: Math.round(d / 40) } : null,
-    graph, last: fpsLast, error: null };
+    graph, last: fpsLast, error: null, game: "Counter-Strike 2" };
 };
 let settings: AppSettings = { autostart: false, startMinimized: false, closeToTray: true, autoUpdate: true };
 

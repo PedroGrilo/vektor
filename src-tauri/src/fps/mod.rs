@@ -1,4 +1,5 @@
-//! Live FPS monitor for CS2. Frames are counted from Windows' own present
+//! Live FPS monitor for any DirectX game Vektor knows (CS2, the Game Mode
+//! list and the games library). Frames are counted from Windows' own present
 //! events (see `etw`), never by touching the game. A recording ends when the
 //! user stops it or the game closes, and long enough ones go to the history
 //! at `%ProgramData%\Vektor\fps_sessions.json`.
@@ -17,8 +18,10 @@ use crate::error::{Error, Result};
 use crate::journal;
 use stats::{GraphPoint, Recorder, Summary};
 
-const GAME_EXE: &str = "cs2.exe";
-const GAME_NAME: &str = "Counter-Strike 2";
+const CS2_EXE: &str = "cs2.exe";
+const CS2_NAME: &str = "Counter-Strike 2";
+/// How often the list of known games is rebuilt.
+const TARGETS_EVERY: u32 = 20;
 const POLL: Duration = Duration::from_secs(3);
 /// Shorter recordings (menu, a crash at launch) are not kept.
 const MIN_SAVE_S: f64 = 30.0;
@@ -52,6 +55,8 @@ pub struct FpsStatus {
     /// start recording whenever the game opens
     pub auto: bool,
     pub game_running: bool,
+    /// game being recorded, or else the known game that is running
+    pub game: Option<String>,
     pub since: Option<String>,
     pub fps_now: f64,
     pub live: Option<Summary>,
@@ -65,8 +70,16 @@ struct Config {
     auto: bool,
 }
 
+/// A game the monitor can record: executable file name (lowercase) and display name.
+#[derive(Debug, Clone, PartialEq)]
+struct Target {
+    exe: String,
+    name: String,
+}
+
 struct Active {
     pid: u32,
+    game: Target,
     since: String,
     #[cfg(windows)]
     _trace: etw::Session,
@@ -84,6 +97,7 @@ struct State {
 static STATE: Mutex<State> = Mutex::new(State { active: None, suppressed_pid: None, last: None, error: None });
 static REC: Mutex<Option<Recorder>> = Mutex::new(None);
 static FILE_LOCK: Mutex<()> = Mutex::new(());
+static TARGETS: Mutex<Vec<Target>> = Mutex::new(Vec::new());
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -159,12 +173,39 @@ pub fn delete(id: &str) -> Result<Vec<FpsSession>> {
 
 // ---------- recording ----------
 
-fn game_pid(sys: &mut System) -> Option<u32> {
+/// CS2 first, then the Game Mode games, then every game in the library with an executable.
+fn build_targets(session: &[(String, String)], library: &[(String, String)]) -> Vec<Target> {
+    let mut out = vec![Target { exe: CS2_EXE.into(), name: CS2_NAME.into() }];
+    for (exe, name) in session.iter().chain(library) {
+        let exe = crate::games::file_name_lower(exe);
+        if exe.ends_with(".exe") && !out.iter().any(|t| t.exe == exe) {
+            out.push(Target { exe, name: name.clone() });
+        }
+    }
+    out
+}
+
+fn refresh_targets() {
+    let session: Vec<(String, String)> = crate::session::load_config().games.into_iter().map(|g| (g.exe, g.name)).collect();
+    let library: Vec<(String, String)> = crate::games::list(false)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|g| Some((g.exe?, g.name)))
+        .collect();
+    *lock(&TARGETS) = build_targets(&session, &library);
+}
+
+fn targets() -> Vec<Target> {
+    let t = lock(&TARGETS).clone();
+    if t.is_empty() { build_targets(&[], &[]) } else { t }
+}
+
+/// First running known game, in the targets' order.
+fn running_game(sys: &mut System, targets: &[Target]) -> Option<(u32, Target)> {
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    sys.processes()
-        .iter()
-        .find(|(_, p)| p.name().to_string_lossy().eq_ignore_ascii_case(GAME_EXE))
-        .map(|(pid, _)| pid.as_u32())
+    let running: Vec<(String, u32)> =
+        sys.processes().iter().map(|(pid, p)| (p.name().to_string_lossy().to_lowercase(), pid.as_u32())).collect();
+    targets.iter().find_map(|t| running.iter().find(|(n, _)| *n == t.exe).map(|(_, pid)| (*pid, t.clone())))
 }
 
 fn alive(sys: &mut System, pid: u32) -> bool {
@@ -173,18 +214,18 @@ fn alive(sys: &mut System, pid: u32) -> bool {
     sys.process(pid).is_some()
 }
 
-fn begin(st: &mut State, pid: u32) -> Result<()> {
+fn begin(st: &mut State, pid: u32, game: Target) -> Result<()> {
     #[cfg(windows)]
     {
         *lock(&REC) = Some(Recorder::default());
         let trace = etw::Session::start(pid).inspect_err(|_| *lock(&REC) = None)?;
-        st.active = Some(Active { pid, since: crate::memory::now_iso8601(), _trace: trace });
+        st.active = Some(Active { pid, game, since: crate::memory::now_iso8601(), _trace: trace });
         st.error = None;
         Ok(())
     }
     #[cfg(not(windows))]
     {
-        let _ = (st, pid);
+        let _ = (st, pid, game);
         Err(Error::Unsupported)
     }
 }
@@ -192,6 +233,7 @@ fn begin(st: &mut State, pid: u32) -> Result<()> {
 /// Stop the trace and keep the result if it is long enough.
 fn finish(st: &mut State) {
     let Some(active) = st.active.take() else { return };
+    let game = active.game.clone();
     drop(active); // stops the ETW session before the recorder is read
     let Some(sum) = lock(&REC).take().and_then(|r| r.summary()) else { return };
     let nanos = std::time::SystemTime::now()
@@ -201,13 +243,13 @@ fn finish(st: &mut State) {
     let s = FpsSession {
         id: format!("f{nanos}"),
         date: crate::memory::now_iso8601(),
-        game: GAME_NAME.into(),
+        game: game.name,
         duration_s: sum.duration_s,
         avg_fps: sum.avg_fps,
         p1_fps: sum.p1_fps,
         p01_fps: sum.p01_fps,
         stutters: sum.stutters,
-        map: crate::matches::current_map(),
+        map: if game.exe == CS2_EXE { crate::matches::current_map() } else { None },
         game_mode: crate::session::active_game().is_some(),
     };
     if sum.duration_s >= MIN_SAVE_S
@@ -224,6 +266,7 @@ pub fn live_summary() -> Option<Summary> {
 }
 
 pub fn status() -> FpsStatus {
+    let running = running_game(&mut System::new(), &targets()).map(|(_, t)| t.name);
     let st = lock(&STATE);
     let auto = load_config().auto;
     let rec = lock(&REC);
@@ -231,7 +274,8 @@ pub fn status() -> FpsStatus {
         supported: cfg!(windows),
         recording: st.active.is_some(),
         auto,
-        game_running: st.active.is_some() || game_pid(&mut System::new()).is_some(),
+        game_running: st.active.is_some() || running.is_some(),
+        game: st.active.as_ref().map(|a| a.game.name.clone()).or(running),
         since: st.active.as_ref().map(|a| a.since.clone()),
         fps_now: rec.as_ref().map(Recorder::fps_now).unwrap_or(0.0),
         live: rec.as_ref().and_then(Recorder::summary),
@@ -245,8 +289,9 @@ pub fn start() -> Result<FpsStatus> {
     {
         let mut st = lock(&STATE);
         if st.active.is_none() {
-            let pid = game_pid(&mut System::new()).ok_or_else(|| Error::Unavailable("o CS2 não está aberto".into()))?;
-            begin(&mut st, pid)?;
+            let (pid, game) = running_game(&mut System::new(), &targets())
+                .ok_or_else(|| Error::Unavailable("nenhum jogo conhecido está aberto".into()))?;
+            begin(&mut st, pid, game)?;
             st.suppressed_pid = None;
         }
     }
@@ -272,7 +317,12 @@ pub fn set_auto(auto: bool) -> Result<FpsStatus> {
 pub fn spawn_watcher() {
     let _ = std::thread::Builder::new().name("vektor-fps-watch".into()).spawn(|| {
         let mut sys = System::new();
+        let mut n = 0u32;
         loop {
+            if n.is_multiple_of(TARGETS_EVERY) {
+                refresh_targets();
+            }
+            n = n.wrapping_add(1);
             tick(&mut sys);
             std::thread::sleep(POLL);
         }
@@ -280,6 +330,7 @@ pub fn spawn_watcher() {
 }
 
 fn tick(sys: &mut System) {
+    let targets = targets();
     let mut st = lock(&STATE);
     if let Some(pid) = st.active.as_ref().map(|a| a.pid) {
         if !alive(sys, pid) {
@@ -291,9 +342,9 @@ fn tick(sys: &mut System) {
     if !cfg!(windows) || !load_config().auto {
         return;
     }
-    match game_pid(sys) {
-        Some(pid) if st.suppressed_pid != Some(pid) => {
-            if let Err(e) = begin(&mut st, pid) {
+    match running_game(sys, &targets) {
+        Some((pid, game)) if st.suppressed_pid != Some(pid) => {
+            if let Err(e) = begin(&mut st, pid, game) {
                 // Don't retry every 3 s against the same process.
                 st.suppressed_pid = Some(pid);
                 st.error = Some(e.to_string());
@@ -319,6 +370,17 @@ mod tests {
         let v = parse_sessions(json);
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].id, "a");
+    }
+
+    #[test]
+    fn targets_cs2_first_and_deduplicated() {
+        let session = [("cs2.exe".to_string(), "CS2".to_string()), ("C:\\Games\\Valorant.exe".to_string(), "Valorant".to_string())];
+        let library = [("D:\\x\\VALORANT.EXE".to_string(), "Dup".to_string()), ("D:\\y\\r5apex.exe".to_string(), "Apex".to_string()), ("readme.txt".to_string(), "x".to_string())];
+        let t = build_targets(&session, &library);
+        let exes: Vec<&str> = t.iter().map(|t| t.exe.as_str()).collect();
+        assert_eq!(exes, ["cs2.exe", "valorant.exe", "r5apex.exe"]);
+        assert_eq!(t[0].name, "Counter-Strike 2");
+        assert_eq!(t[1].name, "Valorant");
     }
 
     #[test]
