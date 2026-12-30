@@ -166,7 +166,12 @@ fn crash(c: &Capture) -> Finding {
     if let (Some(code), Some(e)) = (code, &exception) {
         evidence.push(format!("código 0x{code:08X}, {}", e.meaning));
     }
-    let evidence = if evidence.is_empty() { String::new() } else { format!(" Registo do Windows: {}.", evidence.join(", ")) };
+    let evidence = match (evidence.is_empty(), record) {
+        (true, _) => String::new(),
+        (_, Some(_)) => format!(" Registo do Windows: {}.", evidence.join(", ")),
+        // All there is comes from how the game's process ended.
+        (_, None) => format!(" O jogo saiu com o {}.", evidence.join(", ")),
+    };
 
     // A reset of the graphics driver explains any crash that follows it.
     let end = c.started + c.duration_s;
@@ -230,14 +235,17 @@ fn crash(c: &Capture) -> Finding {
             actions: own_files(),
             ..finding("crash", Critical, Medium, "O erro foi do próprio jogo", format!("{game} fechou por um erro nos seus ficheiros ou num mod, e não num driver.{evidence}"), Area::System)
         },
-        Some(Culprit::Windows) | None => Finding {
+        culprit => Finding {
             actions: own_files(),
             ..finding(
                 "crash",
                 Critical,
                 Low,
                 "O jogo fechou com um erro",
-                format!("O Windows não diz quem o causou.{evidence} Se o próximo crash indicar outro ficheiro, isso ajuda a apontar o culpado."),
+                match culprit {
+                    Some(_) => format!("O Windows não diz quem o causou.{evidence} Se o próximo crash indicar outro ficheiro, isso ajuda a apontar o culpado."),
+                    None => format!("O Windows não registou onde foi o erro, por isso não dá para saber quem o causou.{evidence}"),
+                },
                 Area::System,
             )
         },

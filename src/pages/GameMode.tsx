@@ -93,7 +93,7 @@ export default function GameMode({ go }: { go: (p: PageId) => void }) {
         </div>
         {live?.active && live.actions.length > 0 && (
           <div className="meta" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 12 }}>
-            {live.actions.map((a, i) => <span key={i} className="chip on">{a}</span>)}
+            {live.actions.map((a, i) => <span key={i} className={`chip ${a.startsWith("Erro") ? "medium" : "on"}`}>{a}</span>)}
           </div>
         )}
       </div>

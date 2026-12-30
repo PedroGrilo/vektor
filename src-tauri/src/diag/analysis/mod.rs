@@ -112,7 +112,11 @@ fn recent_changes(c: &Capture) -> Option<Finding> {
     if c.changes.is_empty() {
         return None;
     }
-    let names: Vec<&str> = c.changes.iter().rev().take(5).map(|x| x.title.as_str()).collect();
+    let mut names: Vec<String> =
+        c.changes.iter().rev().take(5).map(|x| if x.applied { x.title.clone() } else { format!("{} (revertida)", x.title) }).collect();
+    if c.changes.len() > names.len() {
+        names.push(format!("e mais {}", c.changes.len() - names.len()));
+    }
     Some(Finding {
         id: "recent-changes".into(),
         severity: Severity::Info,

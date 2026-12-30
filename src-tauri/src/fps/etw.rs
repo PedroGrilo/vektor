@@ -32,6 +32,12 @@ unsafe extern "system" fn on_event(rec: *mut EVENT_RECORD) {
 
 const NAME: &str = "Vektor-FPS";
 
+/// End the session of a Vektor that died while recording. Windows keeps it running,
+/// and costing, without anyone to read it.
+pub fn stop_leftover() {
+    etw::stop_leftover(NAME);
+}
+
 pub struct Session {
     _trace: Trace,
 }

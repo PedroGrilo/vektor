@@ -26,7 +26,9 @@ const FULL_VRAM: f32 = 97.0;
 pub fn findings(c: &Capture) -> Vec<Finding> {
     let play = playing(&c.samples);
     let total = c.stutters.len() as f64;
-    let per_min = total / (c.duration_s / 60.0).max(1.0);
+    // Time with the game showing images: a menu or another window in front has no stutters.
+    let played = c.frames.as_ref().map_or(c.duration_s, |f| f.duration_s);
+    let per_min = total / (played / 60.0).max(1.0);
     let mut out = Vec::new();
     if c.frames.is_none() {
         return out;
@@ -39,7 +41,7 @@ pub fn findings(c: &Capture) -> Vec<Finding> {
         let unknown = out.is_empty() && per_min >= FINE_PER_MIN && total >= 10.0;
         out.extend(power_polling(c));
         if unknown {
-            out.push(unexplained(c, per_min));
+            out.push(unexplained(c, played, per_min));
         }
     }
     out.extend(limit(c, &play));
@@ -343,7 +345,7 @@ fn power_polling(c: &Capture) -> Option<Finding> {
     })
 }
 
-fn unexplained(c: &Capture, per_min: f64) -> Finding {
+fn unexplained(c: &Capture, played: f64, per_min: f64) -> Finding {
     let mut fine = Vec::new();
     if !c.drivers.is_empty() {
         fine.push("os drivers");
@@ -374,7 +376,7 @@ fn unexplained(c: &Capture, per_min: f64) -> Finding {
             Warning,
             Low,
             "Há engasgos, mas nenhuma causa se destaca",
-            format!("{} em {}, cerca de {} por minuto.{ruled_out}", count(c.stutters.len() as u64, "engasgo", "engasgos"), span(c.duration_s), num(per_min)),
+            format!("{} em {}, cerca de {} por minuto.{ruled_out}", count(c.stutters.len() as u64, "engasgo", "engasgos"), span(played), num(per_min)),
             Area::System,
         )
     }

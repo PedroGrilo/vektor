@@ -340,6 +340,8 @@ pub fn set_auto(auto: bool) -> Result<FpsStatus> {
 /// Background thread (non-Lite): ends recordings when the game closes and
 /// starts them in auto mode.
 pub fn spawn_watcher() {
+    #[cfg(windows)]
+    etw::stop_leftover();
     let _ = std::thread::Builder::new().name("vektor-fps-watch".into()).spawn(|| {
         let mut sys = System::new();
         let mut n = 0u32;

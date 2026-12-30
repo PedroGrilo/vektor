@@ -48,8 +48,9 @@ export const peak = (samples: DiagSample[], get: (s: DiagSample) => number | und
     return v !== undefined && (max === null || v > max) ? v : max;
   }, null);
 
-export const stuttersPerMin = (r: Pick<DiagHead, "frames" | "durationS">) =>
-  r.frames && r.durationS > 0 ? r.frames.stutters / (r.durationS / 60) : null;
+/** Per minute of image: with the game in a menu or behind another window there are no stutters. */
+export const stuttersPerMin = (r: Pick<DiagHead, "frames">) =>
+  r.frames && r.frames.durationS > 0 ? r.frames.stutters / (r.frames.durationS / 60) : null;
 
 /** The test to compare with: the one before, of the same kind and game. `heads` comes newest first. */
 export function previous(r: Pick<DiagReport, "id" | "mode" | "game" | "date">, heads: DiagHead[]): DiagHead | null {

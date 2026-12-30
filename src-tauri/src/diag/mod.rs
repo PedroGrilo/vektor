@@ -35,6 +35,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 
 use crate::error::{Error, Result};
+use crate::journal::ChangeEvent;
 use analysis::Ended;
 pub use events::Incident;
 use events::IncidentKind;
@@ -249,12 +250,26 @@ fn conclude(mut c: Capture, ended: Ended, error_window: bool) -> Result<String> 
 fn recent_changes(before: f64) -> Vec<RecentChange> {
     let iso = |t: f64| crate::memory::iso8601_from_unix(t.max(0.0) as u64);
     let (from, to) = (iso(before - 7.0 * DAY_S), iso(before));
-    crate::journal::change_log()
+    // Same fixed format, so text order is time order.
+    let week = crate::journal::change_log().into_iter().filter(|e| e.date >= from && e.date <= to);
+    net_changes(week)
         .into_iter()
-        // Same fixed format, so text order is time order.
-        .filter(|e| e.date >= from && e.date <= to)
         .map(|e| RecentChange { title: crate::commands::describe_change(&e.id), date: e.date, applied: e.applied })
         .collect()
+}
+
+/// The changes that left something different: applying an optimization and
+/// reverting it again cancel out. `log` is oldest first.
+fn net_changes(log: impl IntoIterator<Item = ChangeEvent>) -> Vec<ChangeEvent> {
+    let mut last: Vec<(ChangeEvent, bool)> = Vec::new();
+    for e in log {
+        let first = match last.iter().position(|(x, _)| x.id == e.id) {
+            Some(i) => last.remove(i).1,
+            None => e.applied,
+        };
+        last.push((e, first));
+    }
+    last.into_iter().filter(|(e, first)| e.applied == *first).map(|(e, _)| e).collect()
 }
 
 /// Of everything Windows noted since the recording started, what belongs to a
@@ -337,6 +352,13 @@ mod tests {
         );
         assert_eq!(v.iter().map(|i| i.kind).collect::<Vec<_>>(), [GpuReset, BlueScreen, Hardware]);
         assert_eq!(of_shutdown(vec![at(500.0, GpuReset), at(5000.0, Disk)], end).len(), 1);
+    }
+
+    #[test]
+    fn changes_that_cancel_out_are_left_out() {
+        let e = |id: &str, applied| ChangeEvent { date: String::new(), id: id.into(), applied };
+        let v = net_changes([e("tried", true), e("kept", true), e("tried", false), e("undone", false), e("back", false), e("back", true), e("kept", false), e("kept", true)]);
+        assert_eq!(v.iter().map(|e| (e.id.as_str(), e.applied)).collect::<Vec<_>>(), [("undone", false), ("kept", true)]);
     }
 
     #[test]

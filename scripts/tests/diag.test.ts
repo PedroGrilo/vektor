@@ -31,7 +31,7 @@ describe("comparing tests", () => {
     expect(change(80, 100)).toBeCloseTo(-0.2, 6);
     expect(change(5, 0)).toBeNull();
     expect(change(null, 100)).toBeNull();
-    expect(stuttersPerMin(head("1"))).toBe(10);
+    expect(stuttersPerMin(head("1"))).toBe(30);
     expect(stuttersPerMin(head("1", { frames: null }))).toBeNull();
   });
 });
