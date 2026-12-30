@@ -4,6 +4,8 @@ import { backend } from "../mock";
 import { PageHead } from "../ui";
 import { fmtBytes, useLoad, useToast } from "../hooks";
 
+const files = (n: number) => (n === 1 ? "1 ficheiro" : `${n.toLocaleString("pt-PT")} ficheiros`);
+
 export default function Cleanup() {
   const toast = useToast();
   const scan = useLoad(() => backend.cleanScan());
@@ -33,7 +35,7 @@ export default function Cleanup() {
     setBusy(true);
     try {
       const r = await backend.cleanRun([...sel]);
-      toast("ok", `${fmtBytes(r.freedBytes)} libertados (${r.filesRemoved} ficheiros)`);
+      toast("ok", `${fmtBytes(r.freedBytes)} libertados (${files(r.filesRemoved)})`);
       await scan.reload();
     } catch (e) {
       toast("err", String(e));
@@ -71,7 +73,7 @@ export default function Cleanup() {
               <p>{t.description}</p>
               <div className="meta">
                 {!t.recommended && <span className="chip medium">opcional</span>}
-                {t.files > 0 && <span className="chip">{t.files.toLocaleString("pt-PT")} ficheiros</span>}
+                {t.files > 0 && <span className="chip">{files(t.files)}</span>}
               </div>
               {t.warning && (
                 <p className="row" style={{ marginTop: 8, color: "var(--warn)", gap: 6, alignItems: "flex-start" }}>

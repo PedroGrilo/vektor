@@ -71,7 +71,7 @@ export default function Games({ go }: { go: (p: PageId) => void }) {
           <Search size={16} color="var(--text-faint)" />
           <input className="input" placeholder="Procurar jogo" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        {list.data && <span className="sub">{list.data.length} jogos · {optimized} otimizados</span>}
+        {list.data && <span className="sub">{list.data.length === 1 ? "1 jogo" : `${list.data.length} jogos`} · {optimized === 1 ? "1 otimizado" : `${optimized} otimizados`}</span>}
       </div>
 
       {list.error && <div className="callout">{list.error}</div>}
