@@ -97,6 +97,7 @@ pub struct NvidiaStatus {
     pub inspector_available: bool,
     pub applied: bool,
     pub cs2_applied: bool,
+    pub cs2_installed: bool,
     pub inspector_version: Option<String>,
 }
 
@@ -350,6 +351,7 @@ pub fn status(app: &tauri::AppHandle) -> Result<NvidiaStatus> {
         inspector_available: available,
         applied: journal::is_applied(GLOBAL.tweak_id),
         cs2_applied: journal::is_applied(CS2.tweak_id),
+        cs2_installed: crate::cs2::game_exe_path().is_some(),
         inspector_version: available.then(|| NPI_VERSION.to_string()),
     })
 }

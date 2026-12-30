@@ -28,8 +28,8 @@ export default function EffectsPanel() {
       <div className="sub">O efeito de cada otimização no FPS, comparando as medições feitas antes e depois de a aplicares.</div>
       {data.loading && !data.data ? null : rows.length === 0 ? (
         <div className="sub" style={{ marginTop: 12 }}>
-          Ainda não há medições dos dois lados de uma otimização. Faz um benchmark do CS2 ou grava uma sessão com o Monitor de FPS, aplica
-          uma otimização e volta a medir no mesmo jogo.
+          Ainda não há medições dos dois lados de uma otimização. Grava uma sessão com o Monitor de FPS (em Jogos), aplica uma otimização
+          e volta a medir no mesmo jogo.
         </div>
       ) : (
         <div className="stack" style={{ gap: 0, marginTop: 12 }}>

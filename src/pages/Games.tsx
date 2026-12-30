@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Gamepad2, Loader2, Plus, RefreshCw, Rocket, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Crosshair, Gamepad2, Loader2, Plus, RefreshCw, Rocket, RotateCcw, Search, Trash2 } from "lucide-react";
+import type { PageId } from "../App";
 import type { GameInfo, GameSource, GameTweakKind } from "../api";
 import { backend } from "../mock";
 import { PageHead, Toggle } from "../ui";
@@ -22,8 +23,9 @@ const TWEAKS: { kind: GameTweakKind; label: string; hint: string }[] = [
 ];
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p;
+const isCs2 = (g: GameInfo) => g.id === "steam:730" || (!!g.exe && fileName(g.exe).toLowerCase() === "cs2.exe");
 
-export default function Games() {
+export default function Games({ go }: { go: (p: PageId) => void }) {
   const toast = useToast();
   const [refresh, setRefresh] = useState(false);
   const list = useLoad(() => backend.gamesList(refresh), [refresh]);
@@ -129,6 +131,11 @@ export default function Games() {
               </div>
 
               <div className="row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+                {isCs2(g) && (
+                  <button className="btn" style={{ marginRight: "auto" }} onClick={() => go("cs2")}>
+                    <Crosshair size={14} /> Configs, benchmark e partidas
+                  </button>
+                )}
                 <button className="btn ghost" disabled={busy !== null || any}
                   title={any ? "Reverte as otimizações antes de remover" : undefined}
                   onClick={() => run(g.id, async () => { await backend.gamesRemove(g.id); list.setData((l) => (l ?? []).filter((x) => x.id !== g.id)); })}>

@@ -357,7 +357,7 @@ static TWEAKS: &[Tweak] = &[
         description: "O Windows arranca o cs2.exe sempre com prioridade Alta (Image File Execution Options).",
         risk: Risk::Low,
         requires_reboot: false,
-        needs: Needs::Nothing,
+        needs: Needs::Cs2,
         question: None,
         apply: |id| set_exe_high_priority(id, "cs2.exe"),
     },
@@ -745,7 +745,14 @@ fn listed(t: &Tweak) -> bool {
 }
 
 pub fn list() -> Vec<TweakInfo> {
-    TWEAKS.iter().filter(|t| listed(t)).map(info).collect()
+    TWEAKS
+        .iter()
+        .filter(|t| listed(t))
+        .map(|t| (t, info(t)))
+        // Without CS2, its tweaks are only noise (unless one is on: then it can be reverted).
+        .filter(|(t, i)| i.available || i.applied || !matches!(t.needs, Needs::Cs2) || !cfg!(windows))
+        .map(|(_, i)| i)
+        .collect()
 }
 
 pub fn apply(id: &str) -> Result<TweakInfo> {
