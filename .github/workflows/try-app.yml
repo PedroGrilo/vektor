@@ -1,0 +1,29 @@
+# Temporary: uses the installer of a finished build on a real Windows, page by page.
+name: try-app
+
+on:
+  push:
+    branches: [diagnostico]
+    paths: [".github/workflows/try-app.yml", "scripts/try-app/**"]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  BUILD: "52822939535"
+
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: vektor-setup
+          path: setup
+          run-id: ${{ env.BUILD }}
+          github-token: ${{ github.token }}
+      - run: scripts/try-app/run.ps1
+        shell: pwsh
