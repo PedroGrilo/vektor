@@ -128,7 +128,7 @@ impl Current {
         }
     }
 
-    fn finish(self, ended_normally: bool, now: u64) -> MatchRecord {
+    fn finish(self, ended_normally: bool) -> MatchRecord {
         let (us, them) = self.scores();
         let result = if !ended_normally {
             "left"
@@ -155,7 +155,8 @@ impl Current {
             date: String::new(),
             map: self.map,
             mode: self.mode,
-            duration_s: now.saturating_sub(self.started),
+            // Not until now: the silence of a game that was closed is noticed minutes later.
+            duration_s: self.last_seen.saturating_sub(self.started),
             result: result.into(),
             score_us: us,
             score_them: them,
@@ -184,14 +185,14 @@ impl Tracker {
     pub fn feed(&mut self, p: &Payload, now: u64) -> Option<MatchRecord> {
         let Some(map) = p.map.as_ref().filter(|m| m.name.is_some()) else {
             // Back in the menu: whatever was running is over.
-            return self.end(false, now);
+            return self.end(false);
         };
         let name = map.name.clone().unwrap_or_default();
         let mode = map.mode.clone().unwrap_or_default();
         let phase = map.phase.clone().unwrap_or_default();
         let mut done = None;
         if self.cur.as_ref().is_some_and(|c| c.map != name || c.mode != mode) {
-            done = self.end(false, now);
+            done = self.end(false);
         }
         if phase == "warmup" {
             // Warmup restarts the match on the same map (a new game after gameover).
@@ -199,7 +200,7 @@ impl Tracker {
                 && c.phase != "warmup"
             {
                 let ended = c.phase == "gameover";
-                done = done.or(self.end(ended, now));
+                done = done.or(self.end(ended));
             }
         }
         let c = self.cur.get_or_insert_with(|| Current {
@@ -248,9 +249,9 @@ impl Tracker {
     }
 
     /// The game stopped talking (closed or crashed).
-    pub fn close(&mut self, now: u64) -> Option<MatchRecord> {
+    pub fn close(&mut self) -> Option<MatchRecord> {
         let ended = self.cur.as_ref().is_some_and(|c| c.phase == "gameover");
-        self.end(ended, now)
+        self.end(ended)
     }
 
     /// Seconds since the last payload of the current match.
@@ -258,14 +259,13 @@ impl Tracker {
         self.cur.as_ref().map(|c| now.saturating_sub(c.last_seen))
     }
 
-    fn end(&mut self, ended_normally: bool, now: u64) -> Option<MatchRecord> {
+    fn end(&mut self, ended_normally: bool) -> Option<MatchRecord> {
         let c = self.cur.take()?;
         let ended_normally = ended_normally || c.phase == "gameover";
         if c.ct + c.t < MIN_ROUNDS {
             return None;
         }
-        let end = if ended_normally { now } else { c.last_seen };
-        Some(c.finish(ended_normally, end))
+        Some(c.finish(ended_normally))
     }
 
     pub fn live(&self) -> Option<LiveMatch> {
@@ -332,7 +332,7 @@ mod tests {
         assert_eq!((m.kills, m.deaths, m.assists, m.mvps), (8, 1, 1, 2));
         assert_eq!(m.headshots, 3);
         assert_eq!(m.multi, [1, 0, 1]);
-        assert_eq!(m.duration_s, 1910);
+        assert_eq!(m.duration_s, 1900);
         assert!(t.live().is_none());
     }
 
@@ -350,7 +350,7 @@ mod tests {
         let mut t = Tracker::default();
         t.feed(&p_phase("warmup", Some(("de_dust2", 0, 0, 0)), None), 100);
         assert!(t.feed(&Payload::default(), 200).is_none());
-        assert!(t.close(300).is_none());
+        assert!(t.close().is_none());
     }
 
     #[test]

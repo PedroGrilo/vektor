@@ -37,25 +37,10 @@ pub struct Game {
     pub known: bool,
 }
 
-/// Programs that fill the screen without being games.
-const NOT_GAMES: &[&str] = &[
-    "vektor.exe", "chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "vivaldi.exe", "arc.exe", "vlc.exe",
-    "mpc-hc64.exe", "mpc-be64.exe", "potplayermini64.exe", "mpv.exe", "spotify.exe", "discord.exe", "teams.exe", "ms-teams.exe",
-    "zoom.exe", "slack.exe", "whatsapp.exe", "telegram.exe", "obs64.exe", "powerpnt.exe", "winword.exe", "excel.exe", "code.exe",
-    "devenv.exe", "photoshop.exe", "adobe premiere pro.exe", "resolve.exe", "steam.exe", "steamwebhelper.exe",
-    "epicgameslauncher.exe", "battle.net.exe", "eadesktop.exe", "ubisoftconnect.exe", "galaxyclient.exe", "riotclientux.exe",
-    "playnite.fullscreenapp.exe", "parsecd.exe", "moonlight.exe", "anydesk.exe", "teamviewer.exe", "wallpaper32.exe",
-    "wallpaper64.exe", "kodi.exe", "plex.exe", "plex htpc.exe",
-    // Overlays and screen capture draw over the whole screen.
-    "nvidia overlay.exe", "nvidia share.exe", "nvidia app.exe", "rtss.exe", "msiafterburner.exe", "overwolf.exe",
-    "overwolfoverlay.exe", "medal.exe", "gamebar.exe", "snippingtool.exe", "sharex.exe", "lightshot.exe", "greenshot.exe",
-    "flameshot.exe", "signalrgb.exe",
-];
-
 /// The game in front, if that is what it is.
 pub fn identify(fg: &Foreground, known: &[Known]) -> Option<Game> {
     let exe = file_name_lower(&fg.path);
-    if NOT_GAMES.contains(&exe.as_str()) || !exe.ends_with(".exe") {
+    if exe::NOT_GAMES.contains(&exe.as_str()) || !exe.ends_with(".exe") {
         return None;
     }
     let stem = exe.trim_end_matches(".exe");
@@ -68,8 +53,7 @@ pub fn identify(fg: &Foreground, known: &[Known]) -> Option<Game> {
     if let Some(k) = by_exe.or_else(by_dir) {
         return Some(Game { pid: fg.pid, exe, name: k.name.clone(), known: true });
     }
-    let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
-    if !fg.fullscreen || detect::is_inside(Path::new(&fg.path), Path::new(&windir)) || exe::skipped_file(stem) {
+    if !fg.fullscreen || exe::part_of_windows(Path::new(&fg.path)) || exe::skipped_file(stem) {
         return None;
     }
     let name = file_description(&fg.path).unwrap_or_else(|| {

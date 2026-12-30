@@ -13,10 +13,13 @@ pub mod restore_point;
 pub mod services;
 
 /// `C:\Windows`. Not from %WINDIR%: any program can change that for the user, and
-/// Vektor would run what it finds there as administrator.
-#[cfg(windows)]
+/// Vektor would run, or clean, what it finds there as administrator.
 pub fn windows_dir() -> std::path::PathBuf {
-    files::known_folder(&windows::Win32::UI::Shell::FOLDERID_Windows).unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"))
+    #[cfg(windows)]
+    if let Some(d) = files::known_folder(&windows::Win32::UI::Shell::FOLDERID_Windows) {
+        return d;
+    }
+    std::path::PathBuf::from(r"C:\Windows")
 }
 
 /// Windows PowerShell 5.1, relative to System32.

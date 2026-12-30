@@ -273,6 +273,14 @@ fn serve(listener: TcpListener) {
     }
 }
 
+/// Vektor is closing: a match that is over, with its result still on the screen,
+/// would be lost with it.
+pub fn on_exit() {
+    if let Some(m) = with_state(|s| s.tracker.live().filter(|l| l.phase == "gameover").and_then(|_| s.tracker.close())) {
+        save(m);
+    }
+}
+
 /// Background threads (non-Lite): the local receiver and the idle check that
 /// closes a match when the game quits.
 pub fn spawn() {
@@ -288,7 +296,7 @@ pub fn spawn() {
     let _ = std::thread::Builder::new().name("vektor-gsi-idle".into()).spawn(|| loop {
         std::thread::sleep(Duration::from_secs(15));
         let t = now();
-        let done = with_state(|s| if s.tracker.idle_for(t).is_some_and(|i| i > IDLE_S) { s.tracker.close(t) } else { None });
+        let done = with_state(|s| if s.tracker.idle_for(t).is_some_and(|i| i > IDLE_S) { s.tracker.close() } else { None });
         if let Some(m) = done {
             save(m);
         }

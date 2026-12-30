@@ -210,7 +210,7 @@ fn get(id: &str) -> Result<GameInfo> {
         .ok_or_else(|| Error::InvalidInput(format!("jogo desconhecido: {id}")))
 }
 
-/// An existing `.exe` outside the Windows folder.
+/// An existing `.exe` that is not part of Windows.
 fn validate_exe(exe: &str) -> Result<PathBuf> {
     let p = PathBuf::from(exe.trim().trim_matches('"'));
     let ok_ext = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"));
@@ -220,8 +220,7 @@ fn validate_exe(exe: &str) -> Result<PathBuf> {
     if !p.is_file() {
         return Err(Error::InvalidInput(format!("ficheiro não encontrado: {}", p.display())));
     }
-    let windir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-    if detect::is_inside(&p, &windir) {
+    if exe::part_of_windows(&p) {
         return Err(Error::InvalidInput("programas do Windows não podem ser adicionados como jogo".into()));
     }
     Ok(p)
@@ -351,7 +350,7 @@ pub fn set_session(id: &str, on: bool) -> Result<GameInfo> {
     get(id)
 }
 
-/// Running programs with a window-like footprint, for "add the game that is running".
+/// Running programs with the footprint of a game, for "add the game that is running".
 pub fn running_processes() -> Result<Vec<RunningProcess>> {
     let mut sys = System::new();
     sys.refresh_processes_specifics(
@@ -359,14 +358,14 @@ pub fn running_processes() -> Result<Vec<RunningProcess>> {
         true,
         ProcessRefreshKind::nothing().with_exe(UpdateKind::Always).with_memory(),
     );
-    let windir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
     let mut v: Vec<RunningProcess> = Vec::new();
     for p in sys.processes().values() {
         let Some(exe) = p.exe() else { continue };
-        if detect::is_inside(exe, &windir) || p.memory() < 150 * 1024 * 1024 {
+        let exe_s = exe.to_string_lossy().to_string();
+        let known = exe::NOT_GAMES.contains(&file_name_lower(&exe_s).as_str());
+        if known || exe::part_of_windows(exe) || p.memory() < 150 * 1024 * 1024 {
             continue;
         }
-        let exe_s = exe.to_string_lossy().to_string();
         if v.iter().any(|r| r.exe.eq_ignore_ascii_case(&exe_s)) {
             continue;
         }

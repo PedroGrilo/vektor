@@ -15,6 +15,7 @@ use serde::Serialize;
 use self::fs::{Filter, Stats};
 use crate::error::{Error, Result};
 use crate::tweaks::CleanReport;
+use crate::win::windows_dir;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,10 +67,6 @@ fn local() -> Option<PathBuf> {
     env_dir("LOCALAPPDATA")
 }
 
-fn windir() -> PathBuf {
-    env_dir("WINDIR").or_else(|| env_dir("SystemRoot")).unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
-}
-
 fn program_data() -> PathBuf {
     env_dir("ProgramData").unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
 }
@@ -112,7 +109,7 @@ static TARGETS: &[Target] = &[
         description: "Conteúdo de Windows\\Temp. Ficheiros alterados nas últimas 24 horas são mantidos.",
         recommended: true,
         warning: None,
-        kind: Kind::Dirs { roots: || vec![windir().join("Temp")], filter: TEMP },
+        kind: Kind::Dirs { roots: || vec![windows_dir().join("Temp")], filter: TEMP },
     },
     Target {
         id: "inet-cache",
@@ -145,11 +142,11 @@ static TARGETS: &[Target] = &[
         recommended: true,
         warning: Some("Se estás a diagnosticar ecrãs azuis ou crashes, guarda os dumps antes de limpar."),
         kind: Kind::Mixed {
-            files: || vec![windir().join("MEMORY.DMP")],
+            files: || vec![windows_dir().join("MEMORY.DMP")],
             roots: || {
                 let mut v = under_local(&["CrashDumps"]);
-                v.push(windir().join("Minidump"));
-                v.push(windir().join("LiveKernelReports"));
+                v.push(windows_dir().join("Minidump"));
+                v.push(windows_dir().join("LiveKernelReports"));
                 v
             },
         },
@@ -176,7 +173,7 @@ static TARGETS: &[Target] = &[
         description: "Ficheiros .pf que o Windows usa para acelerar o arranque das aplicações.",
         recommended: false,
         warning: Some("Não dá FPS. O Windows reconstrói o Prefetch e as aplicações abrem mais devagar durante uns tempos."),
-        kind: Kind::Dirs { roots: || vec![windir().join("Prefetch")], filter: PREFETCH },
+        kind: Kind::Dirs { roots: || vec![windows_dir().join("Prefetch")], filter: PREFETCH },
     },
     Target {
         id: "shader-cache-drivers",
@@ -238,7 +235,7 @@ static TARGETS: &[Target] = &[
         description: "Pacotes de atualização já descarregados (SoftwareDistribution\\Download).",
         recommended: true,
         warning: None,
-        kind: Kind::Dirs { roots: || vec![windir().join(r"SoftwareDistribution\Download")], filter: Filter::ALL },
+        kind: Kind::Dirs { roots: || vec![windows_dir().join(r"SoftwareDistribution\Download")], filter: Filter::ALL },
     },
     Target {
         id: "delivery-optimization",
@@ -248,7 +245,7 @@ static TARGETS: &[Target] = &[
         warning: None,
         kind: Kind::Dirs {
             roots: || {
-                vec![windir().join(
+                vec![windows_dir().join(
                     r"ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache",
                 )]
             },

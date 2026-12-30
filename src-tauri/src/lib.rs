@@ -35,6 +35,7 @@ const AFTER_INSTALL_ARG: &str = "--after-install";
 fn on_exit() {
     let _ = session::stop();
     diag::on_exit();
+    matches::on_exit();
     fps::on_exit();
     display::vibrance::end_preview();
 }

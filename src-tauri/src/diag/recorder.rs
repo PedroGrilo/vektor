@@ -515,9 +515,8 @@ fn label(name: &str, path: Option<&str>) -> String {
 
 /// `\SystemRoot\System32\drivers\x.sys` or `\??\C:\x.sys` as a normal path.
 fn real_path(kernel: &str) -> String {
-    let windows = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
     match kernel.get(..12).filter(|p| p.eq_ignore_ascii_case(r"\SystemRoot\")) {
-        Some(_) => format!(r"{windows}\{}", &kernel[12..]),
+        Some(_) => crate::win::windows_dir().join(&kernel[12..]).to_string_lossy().into_owned(),
         None => kernel.strip_prefix(r"\??\").unwrap_or(kernel).to_string(),
     }
 }
