@@ -23,6 +23,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
   double secs = __argc > 1 ? atof(__argv[1]) : 10;
   bool crash = __argc > 2 && !strcmp(__argv[2], "crash");
   bool window = __argc > 3;
+  // The build server hands its programs a mode in which Windows does not report crashes.
+  SetErrorMode(0);
   WNDCLASSW wc = {};
   wc.lpfnWndProc = proc;
   wc.hInstance = inst;

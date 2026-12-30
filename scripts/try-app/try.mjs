@@ -31,11 +31,14 @@ async function connect() {
   }
   throw new Error("a janela do Vektor não respondeu");
 }
-const page = await connect();
+let page = await connect();
 const problems = [];
-page.on("pageerror", (e) => problems.push(`pageerror ${e.message}`));
-page.on("console", (m) => ["error", "warn"].includes(m.type()) && problems.push(`console ${m.type()} ${m.text()}`));
-page.on("requestfailed", (r) => problems.push(`pedido falhado ${r.url()} ${r.failure()?.errorText}`));
+function watch() {
+  page.on("pageerror", (e) => problems.push(`pageerror ${e.message}`));
+  page.on("console", (m) => ["error", "warn"].includes(m.type()) && problems.push(`console ${m.type()} ${m.text()}`));
+  page.on("requestfailed", (r) => problems.push(`pedido falhado ${r.url()} ${r.failure()?.errorText}`));
+}
+watch();
 const drain = (where) => {
   for (const p of problems.splice(0)) console.log(`!! ${where}: ${cut(p, 600)}`);
 };
@@ -198,14 +201,14 @@ const trials = {
   },
 
   async arranque() {
-    pwsh("New-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name 'Teste Vektor' -Value 'C:\\Windows\\notepad.exe' -Force");
-    const id = (await get("startup_list")).find((e) => e.name === "Teste Vektor")?.id;
-    const flag = () => pwsh("(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run' -ErrorAction SilentlyContinue).'Teste Vektor' -join ' '");
+    pwsh("New-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name 'Programa de teste' -Value 'C:\\Windows\\notepad.exe' -Force");
+    const id = (await get("startup_list")).find((e) => e.name === "Programa de teste")?.id;
+    const flag = () => pwsh("(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run' -ErrorAction SilentlyContinue).'Programa de teste' -join ' '");
     for (const on of [false, true, false]) {
       const e = (await get("startup_set_enabled", { id, enabled: on }))?.find((x) => x.id === id);
       console.log(`${id} pedido ${on}: enabled=${e?.enabled} changedByVektor=${e?.changedByVektor} flag=${flag()}`);
     }
-    const c = (await get("list_changes")).find((x) => x.title.includes("Teste Vektor"));
+    const c = (await get("list_changes")).find((x) => x.title.includes("Programa de teste"));
     say("alteração", c ?? "nenhuma");
     if (c) await call("revert_change", { id: c.id });
     console.log(`depois de reverter: ${JSON.stringify((await get("startup_list")).find((x) => x.id === id))} flag=${flag()}`);
@@ -261,7 +264,57 @@ const trials = {
     drain("modoJogo");
   },
 
+  /** Vektor dies with a game open and a recording running, and is opened again. */
+  async morrer() {
+    const [d] = await get("display_list");
+    const st = await get("session_status");
+    const other = d.modes.find((m) => m.width !== d.current.width && m.width >= 800) ?? d.modes[0];
+    await get("session_set_config", { config: { ...st.config, enabled: true, closeApps: [], resolution: other, vibrance: null, games: [{ exe: "jogoteste.exe", name: "Jogo de teste", display: true }] } });
+    await call("diag_start", { mode: "game" });
+    play("110", "exit");
+    await sleep(75000);
+    say("antes de morrer", { sessao: (await get("session_status")).actions, diag: (await get("diag_status")).phase, ecra: (await get("display_list"))[0].current });
+    pwsh("Stop-Process -Name vektor -Force");
+    await sleep(2000);
+    console.log(`sessões ETW que ficaram: ${pwsh("(logman query -ets | Select-String -SimpleMatch 'Vektor') -join ' | '")}`);
+    console.log(pwsh("Get-ChildItem C:\\ProgramData\\Vektor -Recurse -File | ForEach-Object { \"$($_.FullName.Substring(22)) $($_.Length)\" }"));
+    spawn(`${process.env.ProgramFiles}\\Vektor\\vektor.exe`, ["--minimized"], { detached: true, stdio: "ignore" });
+    page = await connect();
+    watch();
+    await sleep(6000);
+    say("ao voltar", { sessao: (await get("session_status")).actions, ativa: (await get("session_status")).active, diag: await get("diag_status"), ecra: (await get("display_list"))[0].current });
+    console.log(`sessões ETW: ${pwsh("(logman query -ets | Select-String -SimpleMatch 'Vektor') -join ' | '") || "nenhuma"}`);
+    console.log(`janela: ${pwsh("(Get-Process vektor).MainWindowHandle")}`);
+    await sleep(35000);
+    say("com o jogo fechado", { sessao: (await get("session_status")).actions, ecra: (await get("display_list"))[0].current });
+    const h = await get("diag_history");
+    say("diag_history", h);
+    if (h[0]) {
+      const r = await get("diag_report", { id: h[0].id });
+      say("relatório interrompido", { ...r, samples: r.samples.length, drivers: r.drivers.length }, 5000);
+    }
+    drain("morrer");
+  },
+
+  async benchmark() {
+    say("diag_start", await call("diag_start", { mode: "benchmark" }), 300);
+    play("215", "exit");
+    for (let i = 0; i < 80; i++) {
+      await sleep(3000);
+      const s = await get("diag_status");
+      if (i % 12 === 0) say(`${i * 3} s`, { phase: s.phase, startsInS: s.startsInS, elapsedS: s.elapsedS, limitS: s.limitS, stutters: s.stutters }, 400);
+      if (s.phase === "idle") break;
+    }
+    const r = await get("diag_report", { id: (await get("diag_status")).lastId });
+    if (r) say("relatório", { outcome: r.outcome, durationS: r.durationS, frames: r.frames, findings: r.findings.map((f) => f.title) }, 1500);
+    await open("Diagnóstico");
+    await photo("benchmark");
+    pwsh("Stop-Process -Name JogoTeste -Force -ErrorAction SilentlyContinue");
+    drain("benchmark");
+  },
+
   async diagnostico() {
+    console.log(pwsh("reg query 'HKLM\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting'; reg query 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Error Reporting'; (Get-Service WerSvc).StartType"));
     await call("games_add", { exe: GAME, name: "Jogo de teste" });
     say("diag_start", await call("diag_start", { mode: "game" }));
     await sleep(1500);
@@ -344,6 +397,13 @@ const trials = {
     say("cs2_apply_config", await call("cs2_apply_config", { accountId: a, config: { ...presets[0].config, reloadKey: "F5" } }));
     say("lido de volta", await get("cs2_read_config", { accountId: a }), 1500);
     console.log(`ficheiros antes:\n${before}\ndepois:\n${files()}`);
+    const proc = () => pwsh("Get-CimInstance Win32_Process -Filter \"Name='steam.exe'\" | ForEach-Object { \"$($_.ProcessId) pai $($_.ParentProcessId) prioridade $($_.Priority) $($_.CommandLine)\" }");
+    say("cs2_launch", await call("cs2_launch", { args: ["-novid", "+exec vektor"] }));
+    await sleep(1500);
+    console.log(`Steam: ${proc()}`);
+    say("cs2_benchmark_start", await call("cs2_benchmark_start"));
+    say("cs2_benchmark_poll", await call("cs2_benchmark_poll"));
+    pwsh("Stop-Process -Name steam -Force -ErrorAction SilentlyContinue");
     for (const id of ["cs2-high-priority", "cs2-gpu-high-performance", "cs2-fso-off"]) await call("apply_tweak", { id });
     say("list_changes", await get("list_changes"));
     say("matches_install", await call("matches_install"));

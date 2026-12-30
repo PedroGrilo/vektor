@@ -27,3 +27,5 @@ jobs:
           github-token: ${{ github.token }}
       - run: scripts/try-app/run.ps1
         shell: pwsh
+        env:
+          TRY: arranque,diagnostico,morrer,cs2,benchmark
