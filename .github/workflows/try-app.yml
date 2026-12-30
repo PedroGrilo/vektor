@@ -11,11 +11,15 @@ permissions:
   actions: read
 
 env:
-  BUILD: "52830198411"
+  BUILD: "52833896940"
 
 jobs:
   try:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +38,6 @@ jobs:
       - run: scripts/try-app/run.ps1
         shell: pwsh
         env:
-          UPGRADE: "1"
-          TRY_PORTABLE: "1"
-          TRY: cliques,modoJogo,cs2,morrer,consumo
+          UPGRADE: ${{ matrix.os == 'windows-2022' && '1' || '' }}
+          TRY_PORTABLE: ${{ matrix.os == 'windows-2022' && '1' || '' }}
+          TRY: leituras,memoria,cliques,otimizacoes,jogos,modoJogo,diagnosticoComCliques,diagnostico,limpeza,cs2,dns,fechar

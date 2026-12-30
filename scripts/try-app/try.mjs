@@ -305,6 +305,12 @@ const trials = {
     say("regras", await call("memory_set_config", { config: { ...st.config, enabled: true, standbyThresholdMb: 64, freeThresholdMb: st.totalMb, intervalSec: 2 } }));
     await sleep(9000);
     say("a purgar sempre", await get("memory_status"));
+    // Reading a big file leaves it in the standby list, and the service has to notice.
+    pwsh("$f = 'C:\\teste\\grande.bin'; $s = [IO.File]::Create($f); $b = New-Object byte[] (64MB); (New-Object Random).NextBytes($b); 1..24 | ForEach-Object { $s.Write($b, 0, $b.Length) }; $s.Flush($true); $s.Close(); $s = [IO.File]::OpenRead($f); while ($s.Read($b, 0, $b.Length)) {}; $s.Close()");
+    say("com 1,5 GB em cache", await get("memory_status"));
+    await sleep(7000);
+    say("depois de o serviço ver", await get("memory_status"));
+    pwsh("Remove-Item C:\\teste\\grande.bin");
     await open("Memória");
     await photo("memoria-ligada");
     console.log(cut(await text(), 1200));
@@ -407,6 +413,24 @@ const trials = {
       say("relatório interrompido", { ...r, samples: r.samples.length, drivers: r.drivers.length }, 5000);
     }
     drain("morrer");
+  },
+
+  /** From the button to the report, only with clicks. */
+  async diagnosticoComCliques() {
+    await call("games_add", { exe: GAME, name: "Jogo de teste" });
+    await open("Diagnóstico");
+    console.log(`clique: ${await click("Iniciar")}`);
+    await sleep(1500);
+    console.log(cut(await text(), 500));
+    play("68", "exit");
+    await sleep(40000);
+    await photo("diag-a-gravar");
+    console.log(cut(await text(), 900));
+    for (let i = 0; i < 30 && (await get("diag_status")).phase !== "idle"; i++) await sleep(3000);
+    await sleep(2500);
+    await photo("diag-fechou-normal");
+    console.log(cut(await text(), 1600));
+    drain("diagnosticoComCliques");
   },
 
   async benchmark() {
