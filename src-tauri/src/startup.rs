@@ -152,6 +152,15 @@ fn enabled_at(loc: &Location, name: &str) -> bool {
     }
 }
 
+/// Name to show: a shortcut in a Startup folder goes without its extension.
+fn shown(name: &str) -> &str {
+    let cut = name.len().saturating_sub(4);
+    match name.get(cut..) {
+        Some(ext) if cut > 0 && [".lnk", ".url"].iter().any(|e| ext.eq_ignore_ascii_case(e)) => &name[..cut],
+        _ => name,
+    }
+}
+
 pub fn list() -> Result<Vec<StartupEntry>> {
     let applied = journal::applied_ids();
     let mut out = Vec::new();
@@ -164,7 +173,7 @@ pub fn list() -> Result<Vec<StartupEntry>> {
                 protected: is_protected(&name, &command),
                 hint: hint_for(&name, &command),
                 location: loc.label.to_string(),
-                name,
+                name: shown(&name).to_string(),
                 command,
             });
         }
@@ -199,7 +208,7 @@ pub fn set_enabled(id: &str, enabled: bool) -> Result<Vec<StartupEntry>> {
 /// Friendly name for a `startup:` journal id, for the Restore page.
 pub fn describe_journal_id(jid: &str) -> Option<String> {
     let (_, name) = jid.strip_prefix("startup:")?.split_once('|')?;
-    Some(format!("Arranque: {name}"))
+    Some(format!("Arranque: {}", shown(name)))
 }
 
 #[cfg(test)]
@@ -234,5 +243,12 @@ mod tests {
     #[test]
     fn journal_ids_describe() {
         assert_eq!(describe_journal_id("startup:hkcu-run|Discord").as_deref(), Some("Arranque: Discord"));
+        assert_eq!(describe_journal_id("startup:user-folder|Notas.LNK").as_deref(), Some("Arranque: Notas"));
+    }
+
+    #[test]
+    fn only_shortcuts_lose_their_extension() {
+        assert_eq!((shown("App.lnk"), shown("Site.url"), shown("script.bat")), ("App", "Site", "script.bat"));
+        assert_eq!((shown(".lnk"), shown("é"), shown("ção")), (".lnk", "é", "ção"));
     }
 }

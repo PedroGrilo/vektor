@@ -20,20 +20,24 @@ pub fn validate_args(args: &[String]) -> Result<()> {
 
 pub fn launch(args: &[String]) -> Result<()> {
     validate_args(args)?;
-    #[cfg(windows)]
-    {
-        let steam = super::steam_path().ok_or_else(|| Error::Unavailable("Steam não encontrado".into()))?;
-        std::process::Command::new(steam.join("steam.exe"))
-            .arg("-applaunch")
-            .arg(super::APP_ID)
-            .args(args)
-            .spawn()?;
-        Ok(())
+    let mut all = vec!["-applaunch", super::APP_ID];
+    all.extend(args.iter().map(String::as_str));
+    steam(&all)
+}
+
+/// Hand `args` over to Steam, opening it first if needed.
+pub fn steam(args: &[&str]) -> Result<()> {
+    if !cfg!(windows) {
+        return Err(Error::Unsupported);
     }
-    #[cfg(not(windows))]
-    {
-        Err(Error::Unsupported)
+    let exe = super::steam_path().ok_or_else(|| Error::Unavailable("Steam não encontrado".into()))?.join("steam.exe");
+    // With Steam already open this second steam.exe only passes the request on. When it
+    // is the one that stays, it has to be the user's, not the administrator's.
+    if !crate::system::is_running("steam.exe") && crate::win::launch::as_user(&exe, args).is_ok() {
+        return Ok(());
     }
+    std::process::Command::new(exe).args(args).spawn()?;
+    Ok(())
 }
 
 /// Launch options worth setting in Steam (Properties → Launch options).

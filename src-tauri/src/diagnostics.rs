@@ -1,5 +1,6 @@
 //! Support bundle: a zip on the Desktop with system info, applied tweaks, the
-//! rollback journal and Vektor's own state files. Steam identities are redacted.
+//! rollback journal, the last diagnoses and Vektor's own state files. Steam
+//! identities are redacted.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -20,17 +21,12 @@ const STATE_FILES: &[&str] = &[
     "benchmarks.json",
 ];
 
+/// Newest diagnosis reports included.
+const DIAGNOSES: usize = 3;
+
 #[cfg(windows)]
 fn desktop_dir() -> Option<PathBuf> {
-    use windows::Win32::System::Com::CoTaskMemFree;
-    use windows::Win32::UI::Shell::{FOLDERID_Desktop, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
-    // SAFETY: SHGetKnownFolderPath returns a CoTaskMemAlloc'd PWSTR we free below.
-    unsafe {
-        let p = SHGetKnownFolderPath(&FOLDERID_Desktop, KF_FLAG_DEFAULT, None).ok()?;
-        let s = p.to_string().ok();
-        CoTaskMemFree(Some(p.0 as *const _));
-        s.map(PathBuf::from)
-    }
+    crate::win::files::known_folder(&windows::Win32::UI::Shell::FOLDERID_Desktop)
 }
 
 #[cfg(not(windows))]
@@ -63,6 +59,22 @@ fn to_json<T: serde::Serialize>(r: Result<T>) -> Vec<u8> {
     serde_json::to_vec_pretty(&v).unwrap_or_default()
 }
 
+/// Backups of CS2 configs are recorded with their path, which has the number of the
+/// Steam account in it (`userdata\39734272\730`): leave it out.
+fn redact_steam_ids(text: &str) -> String {
+    let mut parts = text.split("userdata");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for p in parts {
+        let id = p.trim_start_matches(['\\', '/']);
+        out.push_str("userdata");
+        out.push_str(&p[..p.len() - id.len()]);
+        let rest = id.trim_start_matches(|c: char| c.is_ascii_digit());
+        out.push_str(if rest.len() < id.len() { "(conta)" } else { "" });
+        out.push_str(rest);
+    }
+    out
+}
+
 fn file_name(timestamp: &str) -> String {
     let safe: String = timestamp.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
     format!("Vektor-diagnostico-{safe}.zip")
@@ -89,8 +101,11 @@ pub fn export() -> Result<String> {
     add("cs2.json", &serde_json::to_vec_pretty(&redacted_cs2())?)?;
     for f in STATE_FILES {
         if let Ok(bytes) = std::fs::read(journal::data_dir().join(f)) {
-            add(f, &bytes)?;
+            add(f, redact_steam_ids(&String::from_utf8_lossy(&bytes)).as_bytes())?;
         }
+    }
+    for (name, bytes) in crate::diag::newest(DIAGNOSES) {
+        add(&format!("diag/{name}"), &bytes)?;
     }
     zip.finish().map_err(zip_err)?;
     Ok(path.to_string_lossy().into_owned())
@@ -99,6 +114,16 @@ pub fn export() -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn steam_accounts_are_left_out() {
+        let journal = r#"{"path":"D:\\Steam\\userdata\\39734272\\730\\local\\cfg\\cs2_video.txt"},{"path":"C:/Steam/userdata/7/config"}"#;
+        assert_eq!(
+            redact_steam_ids(journal),
+            r#"{"path":"D:\\Steam\\userdata\\(conta)\\730\\local\\cfg\\cs2_video.txt"},{"path":"C:/Steam/userdata/(conta)/config"}"#
+        );
+        assert_eq!(redact_steam_ids("nada de userdata aqui"), "nada de userdata aqui");
+    }
 
     #[test]
     fn file_name_is_safe() {

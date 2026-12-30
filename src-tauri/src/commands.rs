@@ -2,7 +2,7 @@
 //! Blocking work runs on the blocking thread pool so the UI never stalls.
 
 use crate::error::{Error, Result};
-use crate::{appsettings, cleanup, cs2, diagnostics, display, dns, fps, games, matches, journal, memory, nvidia, session, startup, system, tweaks, updates, win, winutil};
+use crate::{appsettings, cleanup, cs2, diag, diagnostics, display, dns, fps, games, matches, journal, memory, nvidia, session, startup, system, tweaks, updates, win, winutil};
 
 async fn blocking<T, F>(f: F) -> Result<T>
 where
@@ -255,6 +255,43 @@ pub async fn fps_delete(id: String) -> Result<Vec<fps::FpsSession>> {
     blocking(move || fps::delete(&id)).await
 }
 
+// ---------- diagnosis (stutter and crashes) ----------
+
+#[tauri::command]
+pub async fn diag_status() -> Result<diag::Status> {
+    blocking(|| Ok(diag::status())).await
+}
+
+#[tauri::command]
+pub async fn diag_start(mode: diag::Mode) -> Result<diag::Status> {
+    blocking(move || diag::start(mode)).await
+}
+
+#[tauri::command]
+pub async fn diag_stop() -> Result<diag::Status> {
+    blocking(diag::stop).await
+}
+
+#[tauri::command]
+pub async fn diag_history() -> Result<Vec<diag::Head>> {
+    blocking(diag::history).await
+}
+
+#[tauri::command]
+pub async fn diag_report(id: String) -> Result<diag::Report> {
+    blocking(move || diag::load(&id)).await
+}
+
+#[tauri::command]
+pub async fn diag_delete(id: String) -> Result<Vec<diag::Head>> {
+    blocking(move || diag::delete(&id)).await
+}
+
+#[tauri::command]
+pub async fn diag_recent() -> Result<Vec<diag::Incident>> {
+    blocking(diag::recent).await
+}
+
 // ---------- matches ----------
 
 #[tauri::command]
@@ -377,7 +414,8 @@ pub struct Change {
     pub title: String,
 }
 
-fn describe_change(id: &str) -> String {
+/// Name of a change as the UI shows it, from its journal id.
+pub(crate) fn describe_change(id: &str) -> String {
     if let Some(t) = tweaks::title_of(id) {
         return t.to_string();
     }

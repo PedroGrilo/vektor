@@ -39,7 +39,7 @@ export default function Settings() {
     setBusy("diag");
     try {
       const path = await backend.exportDiagnostics();
-      toast("ok", `Diagnóstico guardado em ${path}`);
+      toast("ok", `Ficheiro guardado em ${path}`);
     } catch (e) {
       toast("err", String(e));
     } finally {
@@ -52,7 +52,7 @@ export default function Settings() {
       <PageHead eyebrow="// definições" title="Definições" desc="Comportamento da aplicação, atualizações e suporte." />
 
       {__LITE__ ? (
-        <div className="callout info"><Info size={18} /><span>Vektor Lite não se atualiza sozinho. Instalado, a limpeza de memória corre como serviço do Windows (desinstalar remove-o); o .exe portátil não instala nada. As alterações ficam em %ProgramData%\Vektor e podem ser revertidas em Restaurar, mesmo depois de apagar o .exe e voltar a corrê-lo.</span></div>
+        <div className="callout info"><Info size={18} /><span>Vektor Lite não se atualiza sozinho. A limpeza de memória corre como serviço do Windows: o instalador liga-a e desinstalar remove-a; no .exe portátil és tu que a instalas e removes em Memória. As alterações ficam em %ProgramData%\Vektor e podem ser revertidas em Restaurar, mesmo depois de apagar o .exe e voltar a corrê-lo.</span></div>
       ) : <Updates />}
 
       <div className="stack" style={{ gap: 10, marginTop: ROWS.length ? 16 : 0 }}>
@@ -69,9 +69,9 @@ export default function Settings() {
 
       <div className="grid-2" style={{ marginTop: 16 }}>
         <div className="panel">
-          <h3 className="row"><FileArchive size={16} color="var(--accent)" /> Exportar diagnóstico</h3>
+          <h3 className="row"><FileArchive size={16} color="var(--accent)" /> Exportar para suporte</h3>
           <div className="sub" style={{ margin: "6px 0 14px" }}>
-            Cria um .zip no Ambiente de Trabalho com as especificações do PC, otimizações aplicadas e registos — para enviar ao suporte. Não inclui nomes nem IDs de contas Steam.
+            Cria um .zip no Ambiente de Trabalho com as especificações do PC, {__LITE__ ? "otimizações aplicadas e registos" : "otimizações aplicadas, registos e os últimos testes do Diagnóstico"} — para enviar ao suporte. Não inclui nomes nem IDs de contas Steam.
           </div>
           <button className="btn" disabled={busy !== null} onClick={exportDiag}>
             {busy === "diag" ? <Loader2 size={15} className="spin" /> : <FileArchive size={15} />} Exportar

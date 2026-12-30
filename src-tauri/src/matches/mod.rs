@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 use crate::journal;
+use crate::win::files::write_atomic;
 use tracker::{LiveMatch, MatchRecord, Payload, Tracker};
 
 pub const PORT: u16 = 31982;
@@ -89,8 +90,7 @@ fn token() -> String {
         return s.token;
     }
     let token = new_token();
-    let _ = std::fs::create_dir_all(journal::data_dir());
-    let _ = std::fs::write(&path, serde_json::to_vec(&Secret { token: token.clone() }).unwrap_or_default());
+    let _ = write_atomic(&path, &serde_json::to_vec(&Secret { token: token.clone() }).unwrap_or_default());
     token
 }
 
@@ -160,12 +160,7 @@ fn load() -> Vec<MatchRecord> {
 }
 
 fn write(all: &[MatchRecord]) -> Result<()> {
-    std::fs::create_dir_all(journal::data_dir())?;
-    let path = history_path();
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(all)?)?;
-    std::fs::rename(tmp, path)?;
-    Ok(())
+    write_atomic(&history_path(), &serde_json::to_vec_pretty(all)?)
 }
 
 pub fn history() -> Result<Vec<MatchRecord>> {
@@ -278,6 +273,14 @@ fn serve(listener: TcpListener) {
     }
 }
 
+/// Vektor is closing: a match that is over, with its result still on the screen,
+/// would be lost with it.
+pub fn on_exit() {
+    if let Some(m) = with_state(|s| s.tracker.live().filter(|l| l.phase == "gameover").and_then(|_| s.tracker.close())) {
+        save(m);
+    }
+}
+
 /// Background threads (non-Lite): the local receiver and the idle check that
 /// closes a match when the game quits.
 pub fn spawn() {
@@ -293,7 +296,7 @@ pub fn spawn() {
     let _ = std::thread::Builder::new().name("vektor-gsi-idle".into()).spawn(|| loop {
         std::thread::sleep(Duration::from_secs(15));
         let t = now();
-        let done = with_state(|s| if s.tracker.idle_for(t).is_some_and(|i| i > IDLE_S) { s.tracker.close(t) } else { None });
+        let done = with_state(|s| if s.tracker.idle_for(t).is_some_and(|i| i > IDLE_S) { s.tracker.close() } else { None });
         if let Some(m) = done {
             save(m);
         }

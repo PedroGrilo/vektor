@@ -2,6 +2,7 @@
 import { api, inTauri } from "./api";
 import type { FpsGraphPoint, FpsSession, FpsStatus, MatchRecord, MatchesStatus } from "./api";
 import type { AppSettings, BenchRecord, BenchStatus, Change, CleanTarget, ConfigPreset, Cs2Config, DisplayInfo, DnsResult, DnsStatus, GameInfo, MemoryConfig, MemoryStatus, NvidiaStatus, RestorePoint, SessionConfig, SessionStatus, StartupEntry, TweakInfo, VibranceInfo } from "./api";
+import { diagMock } from "./mockDiag";
 
 const wait = <T,>(v: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), ms));
 
@@ -46,11 +47,11 @@ const cleanTargets: CleanTarget[] = [
   { id: "prefetch", title: "Prefetch", description: "Dados de arranque rápido de apps.", recommended: false, warning: "Não dá FPS; as apps abrem mais devagar até o Windows reconstruir.", sizeBytes: 42 * MB, files: 256, available: true },
 ];
 let memCfg: MemoryConfig = { enabled: true, standbyThresholdMb: 1024, freeThresholdMb: 1024, intervalSec: 5 };
-let mem: MemoryStatus = { serviceInstalled: false, serviceRunning: false, config: memCfg, totalMb: 32768, freeMb: 812, standbyMb: 14320, modifiedMb: 210, purgeCount: 0, lastPurge: null, lastCheck: null, lastError: null, serviceAllowed: true };
-let nv: NvidiaStatus = { nvidiaGpu: true, inspectorAvailable: true, applied: false, cs2Applied: false, inspectorVersion: "3.0.2.1" };
-let sessCfg: SessionConfig = { enabled: true, closeApps: ["Discord.exe", "chrome.exe"], reopenApps: true, affinity: "auto", affinityMask: null, resolution: { width: 1280, height: 960, refresh: 144 }, vibrance: 70,
+let mem: MemoryStatus = { serviceInstalled: false, serviceRunning: false, config: memCfg, totalMb: 32768, freeMb: 812, standbyMb: 14320, modifiedMb: 210, purgeCount: 0, lastPurge: null, lastCheck: null, lastError: null };
+let nv: NvidiaStatus = { nvidiaGpu: true, inspectorAvailable: true, applied: false, cs2Applied: false, cs2Installed: true, inspectorVersion: "3.0.2.1" };
+let sessCfg: SessionConfig = { enabled: true, closeApps: ["discord.exe", "chrome.exe"], reopenApps: true, affinity: "auto", affinityMask: null, resolution: { width: 1280, height: 960, refresh: 144 }, vibrance: 70,
   games: [{ exe: "cs2.exe", name: "Counter-Strike 2", display: true }, { exe: "fortniteclient-win64-shipping.exe", name: "Fortnite", display: false }] };
-let sess: SessionStatus = { active: false, since: null, pid: null, game: null, actions: [], config: sessCfg };
+let sess: SessionStatus = { appLabels: { "discord.exe": "Discord", "chrome.exe": "Google Chrome" }, active: false, since: null, pid: null, game: null, actions: [], config: sessCfg };
 const noTweaks = { priority: false, gpu: false, fso: false };
 let games: GameInfo[] = [
   { id: "steam:730", name: "Counter-Strike 2", source: "steam", installDir: "D:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive", exe: "D:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive\\game\\bin\\win64\\cs2.exe", candidates: ["D:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive\\game\\bin\\win64\\cs2.exe"], tweaks: { priority: true, gpu: true, fso: false }, inSession: true, running: false },
@@ -184,7 +185,8 @@ const mock: typeof api = {
   gamesSetSession: (id, on) => setGame(id, (g) => ({ ...g, inSession: on })),
   gamesRunningProcesses: () => wait([{ name: "Cyberpunk2077.exe", exe: "E:\\Games\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe", memoryMb: 9120 }, { name: "chrome.exe", exe: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", memoryMb: 1830 }]),
   restorePointLast: () => wait(restorePoint),
-  restorePointCreate: () => { restorePoint = { description: "Vektor", date: new Date().toISOString() }; return wait({ created: true, message: "Ponto de restauro criado.", last: restorePoint }, 2500); },
+  restorePointCreate: () => { restorePoint = { description: "Vektor", date: new Date().toISOString() }; return wait({ created: true, ok: true, message: "Ponto de restauro criado.", last: restorePoint }, 2500); },
+  ...diagMock,
   changeLog: () => wait([
     { date: "2026-10-15T20:30:00Z", id: "power-plan", title: "Plano de energia de alto desempenho", applied: true },
     { date: "2026-10-16T17:00:00Z", id: "game-dvr", title: "Desligar Xbox Game Bar e gravação em segundo plano", applied: true },

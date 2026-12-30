@@ -6,7 +6,7 @@
 
 use std::collections::VecDeque;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Gaps longer than this (alt-tab, loading screen) are not frames.
 const MAX_FRAME_MS: f64 = 1000.0;
@@ -20,7 +20,7 @@ const BUCKET_MS: f32 = 250.0;
 /// Span of the live graph.
 const GRAPH_MS: f32 = 30_000.0;
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub frames: u64,

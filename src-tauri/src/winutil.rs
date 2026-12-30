@@ -10,13 +10,9 @@ pub const SCRIPT_URL: &str = "https://christitus.com/win";
 #[cfg(windows)]
 pub fn open() -> Result<()> {
     use std::os::windows::process::CommandExt;
-    use std::path::PathBuf;
 
     const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
-    // Full path so a powershell.exe elsewhere on PATH is never picked up.
-    let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-    let ps = root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-    std::process::Command::new(ps)
+    std::process::Command::new(crate::win::system_exe(crate::win::POWERSHELL))
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &format!("irm {SCRIPT_URL} | iex")])
         .creation_flags(CREATE_NEW_CONSOLE)
         .spawn()?;

@@ -74,7 +74,7 @@ export default function Nvidia() {
         </button>
       </div>
 
-      {s && <Cs2Profile status={s} blocked={blocked} onChange={st.setData} onError={() => void st.reload()} />}
+      {s && (s.cs2Installed || s.cs2Applied) && <Cs2Profile status={s} blocked={blocked} onChange={st.setData} onError={() => void st.reload()} />}
     </>
   );
 }

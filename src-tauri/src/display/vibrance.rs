@@ -10,6 +10,8 @@
 //! The public scale is 0..100 with 50 = driver default; it maps piecewise-linearly
 //! onto the vendor range [min, default, max].
 
+use std::sync::{Mutex, MutexGuard};
+
 use serde::Serialize;
 
 use crate::error::{Error, Result};
@@ -72,14 +74,41 @@ pub fn info() -> Result<VibranceInfo> {
     Ok(VibranceInfo { supported: false, vendor: vendor.into(), current: None })
 }
 
+/// Level before the first preview: what the user had, which may not be the driver's default.
+static BEFORE_PREVIEW: Mutex<Option<i32>> = Mutex::new(None);
+
+fn before_preview() -> MutexGuard<'static, Option<i32>> {
+    BEFORE_PREVIEW.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 pub fn preview(level: i32) -> Result<VibranceInfo> {
-    set_level("", check_level(level)?)?;
+    let level = check_level(level)?;
+    let mut before = before_preview();
+    if before.is_none() {
+        *before = Some(get_level("")?);
+    }
+    set_level("", level)?;
     info()
 }
 
+/// Back to what the user had, or to the driver's default when nothing was previewed.
 pub fn reset() -> Result<VibranceInfo> {
-    set_level("", 50)?;
+    let mut before = before_preview();
+    set_level("", before.unwrap_or(50))?;
+    *before = None;
     info()
+}
+
+/// Undo a preview that was left on, if there is one.
+pub fn end_preview() {
+    if before_preview().is_some() {
+        let _ = reset();
+    }
+}
+
+/// Undo of a session's change. With the AMD card gone there is nothing to put back.
+pub fn restore(device: &str, level: i32) -> Result<()> {
+    if imp::vendor() == "amd" { set_level(device, level) } else { Ok(()) }
 }
 
 /// Set vibrance (0..100) on `device` (empty = primary).
@@ -108,35 +137,14 @@ pub fn get_level(device: &str) -> Result<i32> {
 #[cfg(windows)]
 mod imp {
     use super::*;
-    use std::ffi::{c_char, c_void};
+    use crate::win::adl::{self, ADL_MAX_PATH, ADL_OK, AdapterInfo};
+    use std::ffi::c_char;
     use std::sync::{Mutex, OnceLock};
 
     // adl_defines.h
-    const ADL_OK: i32 = 0; // line 109
-    const ADL_MAX_PATH: usize = 256; // line 53
     const ADL_DISPLAY_COLOR_SATURATION: i32 = 1 << 2; // line 192
     const ADL_DISPLAY_DISPLAYINFO_DISPLAYCONNECTED: i32 = 0x0000_0001; // line 743
     const ADL_DISPLAY_DISPLAYINFO_DISPLAYMAPPED: i32 = 0x0000_0002; // line 744
-
-    // adl_structures.h: AdapterInfo (Windows layout, line 42)
-    #[repr(C)]
-    struct AdapterInfo {
-        i_size: i32,
-        i_adapter_index: i32,
-        str_udid: [c_char; ADL_MAX_PATH],
-        i_bus_number: i32,
-        i_device_number: i32,
-        i_function_number: i32,
-        i_vendor_id: i32,
-        str_adapter_name: [c_char; ADL_MAX_PATH],
-        str_display_name: [c_char; ADL_MAX_PATH],
-        i_present: i32,
-        i_exist: i32,
-        str_driver_path: [c_char; ADL_MAX_PATH],
-        str_driver_path_ext: [c_char; ADL_MAX_PATH],
-        str_pnp_string: [c_char; ADL_MAX_PATH],
-        i_os_display_index: i32,
-    }
 
     // adl_structures.h: ADLDisplayID (line 525)
     #[repr(C)]
@@ -163,8 +171,7 @@ mod imp {
     }
 
     // Prototypes from Sample/ColorCaps/main.cpp.
-    type MallocCb = unsafe extern "system" fn(i32) -> *mut c_void;
-    type MainControlCreate = unsafe extern "C" fn(MallocCb, i32) -> i32;
+    type MainControlCreate = unsafe extern "C" fn(adl::MallocCb, i32) -> i32;
     type NumberOfAdaptersGet = unsafe extern "C" fn(*mut i32) -> i32;
     type AdapterInfoGet = unsafe extern "C" fn(*mut AdapterInfo, i32) -> i32;
     type DisplayInfoGet = unsafe extern "C" fn(i32, *mut i32, *mut *mut AdlDisplayInfo, i32) -> i32;
@@ -184,40 +191,8 @@ mod imp {
     static ADL: OnceLock<Option<Mutex<Adl>>> = OnceLock::new();
     static NVAPI_PRESENT: OnceLock<bool> = OnceLock::new();
 
-    // Allocation callback for ADL. A size header lets us free buffers ADL returns.
-    const HDR: usize = 16;
-    unsafe extern "system" fn adl_alloc(size: i32) -> *mut c_void {
-        let Ok(size) = usize::try_from(size) else { return std::ptr::null_mut() };
-        let Ok(layout) = std::alloc::Layout::from_size_align(size + HDR, HDR) else { return std::ptr::null_mut() };
-        // SAFETY: layout has non-zero size (HDR > 0).
-        let p = unsafe { std::alloc::alloc_zeroed(layout) };
-        if p.is_null() {
-            return p.cast();
-        }
-        // SAFETY: p points to at least HDR bytes, aligned to 16.
-        unsafe {
-            (p as *mut usize).write(size);
-            p.add(HDR).cast()
-        }
-    }
-
-    unsafe fn adl_free(ptr: *mut c_void) {
-        if ptr.is_null() {
-            return;
-        }
-        // SAFETY: ptr was produced by adl_alloc, so the header sits HDR bytes before it.
-        unsafe {
-            let base = (ptr as *mut u8).sub(HDR);
-            let size = (base as *const usize).read();
-            std::alloc::dealloc(base, std::alloc::Layout::from_size_align_unchecked(size + HDR, HDR));
-        }
-    }
-
     fn load_adl() -> Option<Mutex<Adl>> {
-        // SAFETY: loading a vendor DLL by name; symbols are checked before use.
-        let lib = unsafe { libloading::Library::new("atiadlxx.dll") }
-            .or_else(|_| unsafe { libloading::Library::new("atiadlxy.dll") })
-            .ok()?;
+        let lib = adl::library()?;
         // SAFETY: symbol types match the prototypes in AMD's ColorCaps sample.
         unsafe {
             let create = *lib.get::<MainControlCreate>(b"ADL_Main_Control_Create\0").ok()?;
@@ -230,7 +205,7 @@ mod imp {
                 _lib: lib,
             };
             // 1 = enumerate only connected adapters (as in the sample).
-            if create(adl_alloc, 1) != ADL_OK {
+            if create(adl::alloc, 1) != ADL_OK {
                 return None;
             }
             Some(Mutex::new(adl))
@@ -258,11 +233,6 @@ mod imp {
         }
     }
 
-    fn cstr(buf: &[c_char]) -> String {
-        let bytes: Vec<u8> = buf.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
-        String::from_utf8_lossy(&bytes).into_owned()
-    }
-
     fn primary_device() -> Option<String> {
         super::super::modes::list().ok()?.into_iter().find(|d| d.primary).map(|d| d.device)
     }
@@ -274,32 +244,16 @@ mod imp {
         } else {
             device.to_string()
         };
-        let mut n = 0i32;
-        // SAFETY: valid out-pointer.
-        if unsafe { (a.number_of_adapters_get)(&mut n) } != ADL_OK || n <= 0 {
-            return Err(Error::Unavailable("nenhum adaptador AMD encontrado".into()));
-        }
-        let mut infos: Vec<AdapterInfo> = (0..n)
-            .map(|_| {
-                // SAFETY: AdapterInfo is plain old data; all-zero is a valid value.
-                let mut ai: AdapterInfo = unsafe { std::mem::zeroed() };
-                ai.i_size = std::mem::size_of::<AdapterInfo>() as i32;
-                ai
-            })
-            .collect();
-        let bytes = (std::mem::size_of::<AdapterInfo>() * infos.len()) as i32;
-        // SAFETY: buffer holds n AdapterInfo structs of `bytes` total size.
-        if unsafe { (a.adapter_info_get)(infos.as_mut_ptr(), bytes) } != ADL_OK {
-            return Err(Error::msg("ADL: falha ao ler os adaptadores"));
-        }
+        // SAFETY: both functions get valid pointers, the second one a buffer of the size it is told.
+        let infos = unsafe { adl::adapters(|n| (a.number_of_adapters_get)(n), |p, bytes| (a.adapter_info_get)(p, bytes)) }?;
         for ai in &infos {
-            if !cstr(&ai.str_display_name).eq_ignore_ascii_case(&target) {
+            if !ai.display_name().eq_ignore_ascii_case(&target) {
                 continue;
             }
             let adapter = ai.i_adapter_index;
             let mut count = 0i32;
             let mut list: *mut AdlDisplayInfo = std::ptr::null_mut();
-            // SAFETY: ADL allocates `list` with adl_alloc; freed below.
+            // SAFETY: ADL allocates `list` with adl::alloc; freed below.
             let rc = unsafe { (a.display_info_get)(adapter, &mut count, &mut list, 0) };
             if rc != ADL_OK || list.is_null() {
                 continue;
@@ -314,8 +268,8 @@ mod imp {
                         && d.display_id.i_display_logical_adapter_index == adapter
                 })
                 .map(|d| d.display_id.i_display_logical_index);
-            // SAFETY: list came from adl_alloc.
-            unsafe { adl_free(list.cast()) };
+            // SAFETY: list came from adl::alloc.
+            unsafe { adl::free(list.cast()) };
             if let Some(idx) = found {
                 return Ok((adapter, idx));
             }

@@ -109,6 +109,7 @@ fn on_present(tick: i64, freq: i64) {
     if let Some(r) = lock(&REC).as_mut() {
         r.push(tick, freq);
     }
+    crate::diag::on_present(tick, freq);
 }
 
 // ---------- config & history files ----------
@@ -126,11 +127,7 @@ fn load_config() -> Config {
 }
 
 fn write_json<T: Serialize>(path: &std::path::Path, v: &T) -> Result<()> {
-    std::fs::create_dir_all(journal::data_dir())?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(v)?)?;
-    std::fs::rename(tmp, path)?;
-    Ok(())
+    crate::win::files::write_atomic(path, &serde_json::to_vec_pretty(v)?)
 }
 
 /// The file is untrusted input: malformed or non-finite entries are dropped.
@@ -307,6 +304,34 @@ pub fn stop() -> Result<FpsStatus> {
     Ok(status())
 }
 
+/// Record this process for the diagnosis, which recognised it by its window:
+/// it may be a game this monitor does not know. A recording of the same process
+/// that is already running simply goes on.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn record(pid: u32, exe: &str, name: &str) -> Result<()> {
+    let mut st = lock(&STATE);
+    if st.active.as_ref().is_some_and(|a| a.pid == pid) {
+        return Ok(());
+    }
+    finish(&mut st);
+    begin(&mut st, pid, Target { exe: exe.into(), name: name.into() })
+}
+
+/// The diagnosis is done with this process. Auto mode keeps recording it.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn release(pid: u32) {
+    let mut st = lock(&STATE);
+    if st.active.as_ref().is_some_and(|a| a.pid == pid) && !load_config().auto {
+        finish(&mut st);
+    }
+}
+
+/// Vektor is closing: keep what was recorded and end the capture, which Windows
+/// would otherwise leave running until the next restart.
+pub fn on_exit() {
+    finish(&mut lock(&STATE));
+}
+
 pub fn set_auto(auto: bool) -> Result<FpsStatus> {
     write_json(&config_path(), &Config { auto })?;
     Ok(status())
@@ -315,6 +340,8 @@ pub fn set_auto(auto: bool) -> Result<FpsStatus> {
 /// Background thread (non-Lite): ends recordings when the game closes and
 /// starts them in auto mode.
 pub fn spawn_watcher() {
+    #[cfg(windows)]
+    etw::stop_leftover();
     let _ = std::thread::Builder::new().name("vektor-fps-watch".into()).spawn(|| {
         let mut sys = System::new();
         let mut n = 0u32;

@@ -2,6 +2,7 @@ mod appsettings;
 mod cleanup;
 mod commands;
 mod cs2;
+mod diag;
 mod diagnostics;
 mod display;
 mod dns;
@@ -27,6 +28,18 @@ use tauri::Manager;
 /// Vektor Lite is a portable exe run on demand: no tray, no background watcher, closing quits.
 const LITE: bool = cfg!(feature = "lite");
 
+/// Run by the installer once the new files are in place (it is already elevated).
+const AFTER_INSTALL_ARG: &str = "--after-install";
+
+/// Leave the PC as the user had it, whichever way Vektor is closed.
+fn on_exit() {
+    let _ = session::stop();
+    diag::on_exit();
+    matches::on_exit();
+    fps::on_exit();
+    display::vibrance::end_preview();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // `vektor.exe --memory-service` is started by the Service Control Manager.
@@ -38,17 +51,31 @@ pub fn run() {
     if std::env::args().any(|a| a == memory::INSTALL_ARG) {
         std::process::exit(if memory::install_service().is_ok() { 0 } else { 1 });
     }
+    if std::env::args().any(|a| a == memory::UNINSTALL_ARG) {
+        std::process::exit(if memory::uninstall_service().is_ok() { 0 } else { 1 });
+    }
+    if std::env::args().any(|a| a == AFTER_INSTALL_ARG) {
+        memory::refresh_service();
+        appsettings::refresh_autostart();
+        return;
+    }
     let settings = appsettings::load();
     let start_hidden = !LITE && settings.start_minimized && std::env::args().any(|a| a == "--minimized");
     tauri::Builder::default()
+        // First, so a second copy ends before it touches anything: it would undo the
+        // Game Mode session and the diagnosis of the one already running in the tray.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show_main(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             // Undo a game session left behind by a crash, then watch for the configured games.
             session::recover();
+            std::thread::spawn(memory::refresh_service_copy);
             if !LITE {
                 session::spawn_watcher();
                 fps::spawn_watcher();
+                // Analyse a recording cut short by a crash of the whole PC.
+                diag::recover();
                 matches::spawn();
                 tray::build(app.handle())?;
             }
@@ -122,6 +149,14 @@ pub fn run() {
             commands::fps_set_auto,
             commands::fps_history,
             commands::fps_delete,
+            // diagnosis (stutter and crashes)
+            commands::diag_status,
+            commands::diag_start,
+            commands::diag_stop,
+            commands::diag_history,
+            commands::diag_report,
+            commands::diag_delete,
+            commands::diag_recent,
             // match history (game state integration)
             commands::matches_status,
             commands::matches_install,
@@ -160,6 +195,11 @@ pub fn run() {
             // external tools
             commands::open_winutil,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Vektor");
+        .build(tauri::generate_context!())
+        .expect("error while running Vektor")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                on_exit();
+            }
+        });
 }

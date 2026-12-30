@@ -77,7 +77,8 @@ fn walk_dir(dir: &Path, filter: &Filter, delete: bool, now: SystemTime, stats: &
         if meta.is_dir() {
             if filter.recursive {
                 walk_dir(&path, filter, delete, now, stats);
-                if delete {
+                // Same age rule as for files: a program may have just made it to use next.
+                if delete && old_enough(meta.modified().ok(), filter.min_age, now) {
                     // Succeeds only when everything inside was removed.
                     let _ = std::fs::remove_dir(&path);
                 }
@@ -158,6 +159,18 @@ mod tests {
         assert_eq!(deleted.files, 3);
         assert!(root.is_dir(), "root must never be removed");
         assert!(!sub.exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_folder_made_just_now_is_kept() {
+        let root = std::env::temp_dir().join(format!("vektor-clean-age-test-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("installer-running-now")).unwrap();
+        let temp = Filter { min_age: Some(DAY), name: None, recursive: true };
+        walk(&root, &temp, true);
+        assert!(root.join("installer-running-now").is_dir());
+        walk(&root, &Filter::ALL, true);
+        assert!(!root.join("installer-running-now").exists());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

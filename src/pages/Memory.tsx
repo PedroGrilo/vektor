@@ -80,7 +80,7 @@ export default function Memory() {
               <div className="row"><Power size={18} color={s?.serviceRunning ? "var(--ok)" : "var(--text-faint)"} />
                 <div>
                   <h3>Serviço {SERVICE}</h3>
-                  <div className="sub">{!s ? "A verificar…" : s.serviceRunning ? "A correr — arranca com o Windows." : s.serviceInstalled ? "Instalado, mas parado." : !s.serviceAllowed ? "Só disponível com o Vektor instalado — esta cópia é portátil." : "Não instalado."}</div>
+                  <div className="sub">{!s ? "A verificar…" : s.serviceRunning ? "A correr — arranca com o Windows." : s.serviceInstalled ? "Instalado, mas parado." : "Não instalado."}</div>
                 </div>
               </div>
               {s?.serviceInstalled ? (
@@ -95,7 +95,7 @@ export default function Memory() {
                   </button>
                 </div>
               ) : (
-                <button className="btn primary" disabled={busy !== null || !s || !s.serviceAllowed} onClick={() => act("svc", backend.memoryInstallService, "Serviço instalado e iniciado")}>
+                <button className="btn primary" disabled={busy !== null || !s} onClick={() => act("svc", backend.memoryInstallService, "Serviço instalado e iniciado")}>
                   {busy === "svc" && <Loader2 size={15} className="spin" />} Instalar
                 </button>
               )}

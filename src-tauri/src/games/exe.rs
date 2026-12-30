@@ -57,12 +57,34 @@ const SKIP_FILES: &[&str] = &[
     "dxwebsetup",
 ];
 
+/// Programs people keep open, or that fill the screen, without being games.
+pub const NOT_GAMES: &[&str] = &[
+    "vektor.exe", "chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "vivaldi.exe", "arc.exe", "vlc.exe",
+    "mpc-hc64.exe", "mpc-be64.exe", "potplayermini64.exe", "mpv.exe", "spotify.exe", "discord.exe", "teams.exe", "ms-teams.exe",
+    "zoom.exe", "slack.exe", "whatsapp.exe", "telegram.exe", "obs64.exe", "powerpnt.exe", "winword.exe", "excel.exe", "code.exe",
+    "devenv.exe", "photoshop.exe", "adobe premiere pro.exe", "resolve.exe", "steam.exe", "steamwebhelper.exe",
+    "epicgameslauncher.exe", "battle.net.exe", "eadesktop.exe", "ubisoftconnect.exe", "galaxyclient.exe", "riotclientux.exe",
+    "playnite.fullscreenapp.exe", "parsecd.exe", "moonlight.exe", "anydesk.exe", "teamviewer.exe", "wallpaper32.exe",
+    "wallpaper64.exe", "kodi.exe", "plex.exe", "plex htpc.exe",
+    // Overlays and screen capture draw over the whole screen.
+    "nvidia overlay.exe", "nvidia share.exe", "nvidia app.exe", "rtss.exe", "msiafterburner.exe", "overwolf.exe",
+    "overwolfoverlay.exe", "medal.exe", "gamebar.exe", "snippingtool.exe", "sharex.exe", "lightshot.exe", "greenshot.exe",
+    "flameshot.exe", "signalrgb.exe",
+];
+
+/// Comes with Windows: its folder, or Defender, which lives in Program Files and
+/// ProgramData and takes any change to how it runs for an attack.
+pub fn part_of_windows(exe: &Path) -> bool {
+    super::detect::is_inside(exe, &crate::win::windows_dir()) || exe.to_string_lossy().to_lowercase().contains(r"\windows defender")
+}
+
 /// Keep only letters and digits, lowercase: "Counter-Strike 2" → "counterstrike2".
 pub fn norm(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
-fn skipped_file(stem_lower: &str) -> bool {
+/// Installers, crash reporters and the like, by file name without extension.
+pub fn skipped_file(stem_lower: &str) -> bool {
     SKIP_FILES.iter().any(|p| stem_lower.contains(p))
 }
 
@@ -160,6 +182,14 @@ mod tests {
     fn name_match_beats_bigger_tool() {
         let files = [("bin/x64/eldenring.exe", 80 * MB), ("tools/ModEditor.exe", 300 * MB)];
         assert_eq!(best(&files, &["ELDEN RING", "ELDEN RING"]), "bin/x64/eldenring.exe");
+    }
+
+    #[test]
+    fn windows_and_its_antivirus_are_not_games() {
+        for p in [r"C:\Windows\System32\notepad.exe", r"C:\ProgramData\Microsoft\Windows Defender\Platform\4.18\MsMpEng.exe", r"C:\Program Files\Windows Defender\MsMpEng.exe"] {
+            assert!(part_of_windows(Path::new(p)), "{p}");
+        }
+        assert!(!part_of_windows(Path::new(r"D:\Jogos\Defender's Quest\game.exe")));
     }
 
     #[test]

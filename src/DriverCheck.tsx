@@ -36,7 +36,7 @@ export default function DriverCheck({ gpus }: { gpus: GpuInfo[] }) {
       <span style={{ flex: 1 }}>
         O driver da gráfica ({gpu.driverLabel ?? gpu.driverVersion ?? "?"}, de {gpu.driverDate}) tem {months} meses.
         {age >= 180 ? " Está desatualizado: " : " Provavelmente há um mais recente: "}
-        drivers novos costumam trazer correções e mais FPS em jogos como o CS2.
+        drivers novos costumam trazer correções e mais FPS nos jogos.
       </span>
       {url && <button className="btn" onClick={() => void openUrl(url)}>Drivers {VENDOR[gpu.vendor]} <ExternalLink size={14} /></button>}
     </div>

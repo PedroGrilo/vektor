@@ -7,7 +7,7 @@
 
 mod fs;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -15,6 +15,7 @@ use serde::Serialize;
 use self::fs::{Filter, Stats};
 use crate::error::{Error, Result};
 use crate::tweaks::CleanReport;
+use crate::win::windows_dir;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,10 +67,6 @@ fn local() -> Option<PathBuf> {
     env_dir("LOCALAPPDATA")
 }
 
-fn windir() -> PathBuf {
-    env_dir("WINDIR").or_else(|| env_dir("SystemRoot")).unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
-}
-
 fn program_data() -> PathBuf {
     env_dir("ProgramData").unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
 }
@@ -83,12 +80,18 @@ fn under_local(rel: &[&str]) -> Vec<PathBuf> {
     local().map(|l| rel.iter().map(|r| l.join(r)).collect()).unwrap_or_default()
 }
 
+/// Everything in the user's temporary folder gets deleted, so a TEMP that was pointed
+/// at another folder (Downloads, a drive, the profile) must not count as one.
+fn is_temp_folder(p: &Path) -> bool {
+    p.file_name().is_some_and(|n| {
+        // Letters only: "Temp", "tmp_2", "Temporary Files", but not "Templates".
+        let n: String = n.to_string_lossy().to_lowercase().chars().filter(char::is_ascii_alphabetic).collect();
+        n.ends_with("temp") || n.ends_with("tmp") || n.starts_with("temporar")
+    })
+}
+
 fn user_temp() -> Vec<PathBuf> {
-    // Never let a misconfigured TEMP point the cleaner at the Windows dir or a drive root.
-    env_dir("TEMP")
-        .filter(|t| t.parent().is_some() && *t != windir())
-        .into_iter()
-        .collect()
+    env_dir("TEMP").filter(|t| is_temp_folder(t)).into_iter().collect()
 }
 
 static TARGETS: &[Target] = &[
@@ -106,7 +109,7 @@ static TARGETS: &[Target] = &[
         description: "Conteúdo de Windows\\Temp. Ficheiros alterados nas últimas 24 horas são mantidos.",
         recommended: true,
         warning: None,
-        kind: Kind::Dirs { roots: || vec![windir().join("Temp")], filter: TEMP },
+        kind: Kind::Dirs { roots: || vec![windows_dir().join("Temp")], filter: TEMP },
     },
     Target {
         id: "inet-cache",
@@ -139,11 +142,11 @@ static TARGETS: &[Target] = &[
         recommended: true,
         warning: Some("Se estás a diagnosticar ecrãs azuis ou crashes, guarda os dumps antes de limpar."),
         kind: Kind::Mixed {
-            files: || vec![windir().join("MEMORY.DMP")],
+            files: || vec![windows_dir().join("MEMORY.DMP")],
             roots: || {
                 let mut v = under_local(&["CrashDumps"]);
-                v.push(windir().join("Minidump"));
-                v.push(windir().join("LiveKernelReports"));
+                v.push(windows_dir().join("Minidump"));
+                v.push(windows_dir().join("LiveKernelReports"));
                 v
             },
         },
@@ -170,7 +173,7 @@ static TARGETS: &[Target] = &[
         description: "Ficheiros .pf que o Windows usa para acelerar o arranque das aplicações.",
         recommended: false,
         warning: Some("Não dá FPS. O Windows reconstrói o Prefetch e as aplicações abrem mais devagar durante uns tempos."),
-        kind: Kind::Dirs { roots: || vec![windir().join("Prefetch")], filter: PREFETCH },
+        kind: Kind::Dirs { roots: || vec![windows_dir().join("Prefetch")], filter: PREFETCH },
     },
     Target {
         id: "shader-cache-drivers",
@@ -201,7 +204,11 @@ static TARGETS: &[Target] = &[
         recommended: false,
         warning: None,
         kind: Kind::Dirs {
-            roots: || crate::cs2::steam_path().map(|s| vec![s.join(r"steamapps\shadercache")]).unwrap_or_default(),
+            // Each library keeps the caches of its own games.
+            roots: || {
+                let libraries = crate::cs2::steam_path().map(|s| crate::cs2::library_folders(&s)).unwrap_or_default();
+                libraries.into_iter().map(|l| l.join(r"steamapps\shadercache")).collect()
+            },
             filter: Filter::ALL,
         },
     },
@@ -228,7 +235,7 @@ static TARGETS: &[Target] = &[
         description: "Pacotes de atualização já descarregados (SoftwareDistribution\\Download).",
         recommended: true,
         warning: None,
-        kind: Kind::Dirs { roots: || vec![windir().join(r"SoftwareDistribution\Download")], filter: Filter::ALL },
+        kind: Kind::Dirs { roots: || vec![windows_dir().join(r"SoftwareDistribution\Download")], filter: Filter::ALL },
     },
     Target {
         id: "delivery-optimization",
@@ -238,7 +245,7 @@ static TARGETS: &[Target] = &[
         warning: None,
         kind: Kind::Dirs {
             roots: || {
-                vec![windir().join(
+                vec![windows_dir().join(
                     r"ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache",
                 )]
             },
@@ -322,15 +329,6 @@ pub fn scan() -> Result<Vec<CleanTarget>> {
         .collect())
 }
 
-fn steam_running() -> bool {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-    let mut sys = System::new();
-    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    sys.processes()
-        .values()
-        .any(|p| p.name().to_string_lossy().eq_ignore_ascii_case("steam.exe"))
-}
-
 fn add(report: &mut CleanReport, s: Stats, label: String) {
     report.freed_bytes += s.bytes;
     report.files_removed += u32::try_from(s.files).unwrap_or(u32::MAX);
@@ -353,11 +351,12 @@ pub fn run(ids: &[String]) -> Result<CleanReport> {
             selected.push(t);
         }
     }
-    if selected.iter().any(|t| t.id == "steam-web-cache") && steam_running() {
+    if selected.iter().any(|t| t.id == "steam-web-cache") && crate::system::is_running("steam.exe") {
         return Err(Error::msg("Fecha a Steam antes de limpar a cache web da Steam."));
     }
 
     let mut report = CleanReport::default();
+    let mut failed = None;
     for t in selected {
         match &t.kind {
             Kind::Dirs { roots, filter } => {
@@ -379,17 +378,27 @@ pub fn run(ids: &[String]) -> Result<CleanReport> {
             Kind::RecycleBin => {
                 let before = platform::recycle_bin_query().unwrap_or_default();
                 if before.files > 0 {
-                    platform::recycle_bin_empty()?;
-                    add(&mut report, before, "Reciclagem".into());
+                    match platform::recycle_bin_empty() {
+                        Ok(()) => add(&mut report, before, "Reciclagem".into()),
+                        Err(e) => failed = Some(e),
+                    }
                 }
             }
-            Kind::DnsCache => {
-                platform::flush_dns()?;
-                report.paths.push("Cache DNS".into());
-            }
+            Kind::DnsCache => match platform::flush_dns() {
+                Ok(()) => report.paths.push("Cache DNS".into()),
+                Err(e) => failed = Some(e),
+            },
         }
     }
-    Ok(report)
+    // What was cleaned was cleaned: only a run that did nothing at all has failed.
+    match failed {
+        Some(e) if report.paths.is_empty() => Err(e),
+        _ => Ok(report),
+    }
+}
+
+pub fn flush_dns() -> Result<()> {
+    platform::flush_dns()
 }
 
 #[cfg(windows)]
@@ -419,7 +428,7 @@ mod platform {
     pub fn flush_dns() -> Result<()> {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let status = std::process::Command::new("ipconfig.exe")
+        let status = std::process::Command::new(crate::win::system_exe("ipconfig.exe"))
             .arg("/flushdns")
             .creation_flags(CREATE_NO_WINDOW)
             .status()?;
@@ -469,6 +478,17 @@ mod tests {
         assert!(th("thumbcache_256.db"));
         assert!(th("iconcache_32.db"));
         assert!(!th("explorer.db"));
+    }
+
+    #[test]
+    fn only_a_temp_folder_is_emptied() {
+        let p = |parts: &[&str]| parts.iter().collect::<PathBuf>();
+        assert!(is_temp_folder(&p(&["Users", "x", "AppData", "Local", "Temp"])));
+        assert!(is_temp_folder(&p(&["D", "TMP"])) && is_temp_folder(&p(&["D", "tmp_2"])));
+        for other in [&["Users", "x"][..], &["Users", "x", "Downloads"], &["Users", "x", "Templates"], &["Windows"], &["D"]] {
+            assert!(!is_temp_folder(&p(other)), "{other:?}");
+        }
+        assert!(!is_temp_folder(Path::new("/")));
     }
 
     #[test]

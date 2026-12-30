@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 use crate::journal;
+use crate::win::files::write_atomic;
 
 const MAX_RECORDS: usize = 200;
 const MAX_NOTE: usize = 120;
@@ -46,11 +47,7 @@ fn load() -> Vec<BenchRecord> {
 }
 
 fn save(records: &[BenchRecord]) -> Result<()> {
-    std::fs::create_dir_all(journal::data_dir())?;
-    let tmp = path().with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(records)?)?;
-    std::fs::rename(tmp, path())?;
-    Ok(())
+    write_atomic(&path(), &serde_json::to_vec_pretty(records)?)
 }
 
 fn clean_note(note: &str) -> String {
@@ -67,7 +64,7 @@ pub fn add(avg: f64, p1: f64) -> Result<()> {
     if !avg.is_finite() || !p1.is_finite() {
         return Ok(());
     }
-    let _g = LOCK.lock().unwrap();
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -89,12 +86,12 @@ pub fn add(avg: f64, p1: f64) -> Result<()> {
 }
 
 pub fn list() -> Result<Vec<BenchRecord>> {
-    let _g = LOCK.lock().unwrap();
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     Ok(load())
 }
 
 pub fn delete(id: &str) -> Result<Vec<BenchRecord>> {
-    let _g = LOCK.lock().unwrap();
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut records = load();
     let before = records.len();
     records.retain(|r| r.id != id);
@@ -105,7 +102,7 @@ pub fn delete(id: &str) -> Result<Vec<BenchRecord>> {
 }
 
 pub fn set_note(id: &str, note: &str) -> Result<Vec<BenchRecord>> {
-    let _g = LOCK.lock().unwrap();
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut records = load();
     let note = clean_note(note);
     if let Some(r) = records.iter_mut().find(|r| r.id == id) {

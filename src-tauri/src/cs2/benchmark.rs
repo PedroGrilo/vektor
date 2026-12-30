@@ -71,16 +71,6 @@ fn workshop_dir() -> Result<PathBuf> {
     Ok(lib.join("steamapps").join("workshop").join("content").join(super::APP_ID).join(WORKSHOP_ID))
 }
 
-fn open_workshop_page() {
-    #[cfg(windows)]
-    {
-        // Fixed string only — no user input reaches the shell.
-        let _ = std::process::Command::new("cmd")
-            .args(["/c", "start", "", "steam://url/CommunityFilePage/3240880604"])
-            .spawn();
-    }
-}
-
 pub fn start() -> Result<()> {
     if super::is_running() {
         return Err(Error::msg("Fecha o CS2 antes de iniciar o benchmark."));
@@ -88,7 +78,7 @@ pub fn start() -> Result<()> {
     let ws = workshop_dir()?;
     let has_map = std::fs::read_dir(&ws).map(|mut d| d.next().is_some()).unwrap_or(false);
     if !has_map {
-        open_workshop_page();
+        let _ = super::launch::steam(&[&format!("steam://url/CommunityFilePage/{WORKSHOP_ID}")]);
         return Err(Error::Unavailable(
             "o mapa de benchmark não está instalado. Abrimos a página da Workshop no Steam: \
              clica em \"Subscrever\", espera que o download termine e tenta de novo."

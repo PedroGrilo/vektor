@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, Copy, Gauge as GaugeIcon, Loader2, Play, Trash2, Wand2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, Copy, Gauge as GaugeIcon, Loader2, Play, Trash2, Wand2 } from "lucide-react";
+import type { PageId } from "../App";
 import type { BenchRecord, BenchStatus } from "../api";
 import { backend } from "../mock";
 import { PageHead } from "../ui";
@@ -12,7 +13,7 @@ import Cs2Wizard from "./Cs2Wizard";
 
 const WIZARD_DONE_KEY = "vektor.cs2Wizard.done";
 
-export default function Cs2() {
+export default function Cs2({ go }: { go: (p: PageId) => void }) {
   const toast = useToast();
   const inst = useLoad(() => backend.cs2Detect());
   const presets = useLoad(() => backend.cs2Presets());
@@ -39,6 +40,7 @@ export default function Cs2() {
         desc="Configs otimizadas, opções de arranque e benchmark de FPS. Só ficheiros de configuração oficiais — nada toca na memória do jogo."
         right={
           <div className="row" style={{ gap: 8 }}>
+            <button className="btn ghost" onClick={() => go("games")}><ArrowLeft size={16} /> Jogos</button>
             {!wizard && <button className="btn" onClick={() => setWizard(true)}><Wand2 size={16} /> Assistente</button>}
             <button className="btn primary" disabled={!i?.installed || i.running} onClick={() => backend.cs2Launch([]).catch((e) => toast("err", String(e)))}>
               <Play size={16} /> {i?.running ? "Em execução" : "Jogar"}
