@@ -191,15 +191,6 @@ pub fn status() -> Result<DnsStatus> {
     Ok(DnsStatus { current, applied })
 }
 
-#[cfg(windows)]
-fn flush_dns() {
-    use std::os::windows::process::CommandExt;
-    let _ = std::process::Command::new("ipconfig").arg("/flushdns").creation_flags(0x0800_0000).output();
-}
-
-#[cfg(not(windows))]
-fn flush_dns() {}
-
 pub fn apply(provider: &str) -> Result<DnsStatus> {
     if !cfg!(windows) {
         return Err(Error::Unsupported);
@@ -227,13 +218,13 @@ pub fn apply(provider: &str) -> Result<DnsStatus> {
         let _ = journal::revert(TWEAK_ID);
         return Err(e);
     }
-    flush_dns();
+    let _ = crate::cleanup::flush_dns();
     status()
 }
 
 pub fn revert() -> Result<DnsStatus> {
     journal::revert(TWEAK_ID)?;
-    flush_dns();
+    let _ = crate::cleanup::flush_dns();
     status()
 }
 

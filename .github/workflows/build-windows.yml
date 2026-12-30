@@ -61,6 +61,15 @@ jobs:
         with:
           name: vektor-lite
           path: dist-lite/*.exe
+      # The runner is thrown away afterwards, so the installers can really be used on it.
+      # After the uploads: a setup that fails here can still be downloaded, but not released.
+      - name: Install, update and uninstall both editions
+        shell: pwsh
+        run: |
+          scripts/test-installer.ps1 `
+            -Setup (Resolve-Path src-tauri/target/release/bundle/nsis/*-setup.exe) `
+            -LiteSetup (Resolve-Path dist-lite/*-setup.exe) `
+            -LitePortable (Resolve-Path dist-lite/*_portable.exe)
       # `latest.json` is what the in-app updater fetches from the latest release.
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/v')

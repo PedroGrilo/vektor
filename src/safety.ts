@@ -14,7 +14,7 @@ export function ensureRestorePoint(risk: Risk, notify: (kind: "ok" | "err", msg:
     notify("ok", "A criar um ponto de restauro do Windows antes da primeira alteração de risco…");
     done = backend
       .restorePointCreate(false)
-      .then((r) => notify(r.created ? "ok" : "err", r.message))
+      .then((r) => notify(r.ok ? "ok" : "err", r.message))
       .catch((e) => notify("err", `Ponto de restauro: ${e}`));
   }
   return done;

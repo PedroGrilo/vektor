@@ -10,6 +10,8 @@
 //! The public scale is 0..100 with 50 = driver default; it maps piecewise-linearly
 //! onto the vendor range [min, default, max].
 
+use std::sync::{Mutex, MutexGuard};
+
 use serde::Serialize;
 
 use crate::error::{Error, Result};
@@ -72,14 +74,41 @@ pub fn info() -> Result<VibranceInfo> {
     Ok(VibranceInfo { supported: false, vendor: vendor.into(), current: None })
 }
 
+/// Level before the first preview: what the user had, which may not be the driver's default.
+static BEFORE_PREVIEW: Mutex<Option<i32>> = Mutex::new(None);
+
+fn before_preview() -> MutexGuard<'static, Option<i32>> {
+    BEFORE_PREVIEW.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 pub fn preview(level: i32) -> Result<VibranceInfo> {
-    set_level("", check_level(level)?)?;
+    let level = check_level(level)?;
+    let mut before = before_preview();
+    if before.is_none() {
+        *before = Some(get_level("")?);
+    }
+    set_level("", level)?;
     info()
 }
 
+/// Back to what the user had, or to the driver's default when nothing was previewed.
 pub fn reset() -> Result<VibranceInfo> {
-    set_level("", 50)?;
+    let mut before = before_preview();
+    set_level("", before.unwrap_or(50))?;
+    *before = None;
     info()
+}
+
+/// Undo a preview that was left on, if there is one.
+pub fn end_preview() {
+    if before_preview().is_some() {
+        let _ = reset();
+    }
+}
+
+/// Undo of a session's change. With the AMD card gone there is nothing to put back.
+pub fn restore(device: &str, level: i32) -> Result<()> {
+    if imp::vendor() == "amd" { set_level(device, level) } else { Ok(()) }
 }
 
 /// Set vibrance (0..100) on `device` (empty = primary).

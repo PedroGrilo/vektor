@@ -60,8 +60,7 @@ pub(crate) fn reopen(paths: &[PathBuf]) -> Vec<String> {
 
 #[cfg(windows)]
 fn launch_unelevated(path: &Path) -> bool {
-    let windir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-    std::process::Command::new(windir.join("explorer.exe")).arg(path).spawn().is_ok()
+    std::process::Command::new(crate::win::windows_dir().join("explorer.exe")).arg(path).spawn().is_ok()
 }
 
 #[cfg(not(windows))]

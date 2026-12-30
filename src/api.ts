@@ -247,8 +247,6 @@ export interface MemoryStatus {
   lastCheck: string | null;
   /** why the service could not read memory or purge, if it failed */
   lastError: string | null;
-  /** false for the portable exe: the service needs the app installed in Program Files */
-  serviceAllowed: boolean;
 }
 
 // ---------- nvidia (Profile Inspector, global "Base Profile") ----------
@@ -275,6 +273,8 @@ export interface NvidiaStatus {
   applied: boolean;
   /** CS2-specific profile applied */
   cs2Applied: boolean;
+  /** the game is on this PC */
+  cs2Installed: boolean;
   inspectorVersion: string | null;
 }
 
@@ -330,6 +330,8 @@ export interface CpuTopology {
   recommendedLabel: string;
 }
 export interface SessionStatus {
+  /** names to show for config.closeApps, by executable */
+  appLabels: Record<string, string>;
   active: boolean;
   /** ISO timestamp */
   since: string | null;
@@ -378,6 +380,8 @@ export interface RestorePoint {
 }
 export interface RestorePointResult {
   created: boolean;
+  /** created, or Windows already has a recent one */
+  ok: boolean;
   message: string;
   last: RestorePoint | null;
 }

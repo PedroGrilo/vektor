@@ -7,13 +7,18 @@ use crate::journal::{self, Undo};
 pub const ULTIMATE_SCHEME: &str = "e9a42b02-d5df-448d-aa00-03f14749eb61";
 /// Built-in "High performance" scheme, fallback when Ultimate cannot be duplicated.
 pub const HIGH_PERF_SCHEME: &str = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
+/// Windows' own default plan, present on every PC.
+const BALANCED_SCHEME: &str = "381b4222-f694-41f0-9685-ff5bb260df2e";
 /// Fixed GUID for the plan Vektor creates, so it can be found and removed again.
 pub const VEKTOR_SCHEME: &str = "7e570b05-7e57-4c2d-9f3a-7e570b057e57";
 
 /// Re-activate `previous_guid`, then delete `created_guid` when Vektor created it.
 pub fn restore(previous_guid: &str, created_guid: Option<&str>) -> Result<()> {
     check_guid(previous_guid)?;
-    powercfg(&["/setactive", previous_guid])?;
+    if powercfg(&["/setactive", previous_guid]).is_err() {
+        // The user's plan was deleted since (a manufacturer's app does that).
+        powercfg(&["/setactive", BALANCED_SCHEME])?;
+    }
     if let Some(g) = created_guid {
         check_guid(g)?;
         // Deleting a plan that is already gone is fine.
@@ -83,7 +88,7 @@ fn find_guid(text: &str) -> Option<String> {
 fn powercfg(args: &[&str]) -> Result<String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let out = std::process::Command::new("powercfg.exe")
+    let out = std::process::Command::new(crate::win::system_exe("powercfg.exe"))
         .args(args)
         .creation_flags(CREATE_NO_WINDOW)
         .output()?;

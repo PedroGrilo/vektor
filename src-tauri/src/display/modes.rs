@@ -39,12 +39,26 @@ pub fn set_mode(device: &str, w: u32, h: u32, hz: u32) -> Result<DisplayMode> {
     Ok(display.current)
 }
 
+/// Put back the mode a display had before the game. Vektor never saves a mode in
+/// Windows, so when that exact one is no longer possible (another monitor on the
+/// same output, a custom mode that was deleted) the user's own is what Windows has
+/// saved. A display that is not connected has nothing to put back.
+pub fn restore(device: &str, mode: DisplayMode) -> Result<()> {
+    let Some(display) = imp::list()?.into_iter().find(|d| d.device.eq_ignore_ascii_case(device)) else {
+        return Ok(());
+    };
+    if display.current == mode || imp::apply(&display.device, mode).is_ok() {
+        return Ok(());
+    }
+    imp::reset(&display.device)
+}
+
 #[cfg(windows)]
 mod imp {
     use super::*;
     use windows::core::PCWSTR;
     use windows::Win32::Graphics::Gdi::{
-        ChangeDisplaySettingsExW, EnumDisplayDevicesW, EnumDisplaySettingsW, CDS_FULLSCREEN, CDS_TEST,
+        ChangeDisplaySettingsExW, EnumDisplayDevicesW, EnumDisplaySettingsW, CDS_FULLSCREEN, CDS_TEST, CDS_TYPE,
         DEVMODEW, DISPLAY_DEVICEW, DISPLAY_DEVICE_ATTACHED_TO_DESKTOP, DISPLAY_DEVICE_PRIMARY_DEVICE,
         DISP_CHANGE_SUCCESSFUL, DM_BITSPERPEL, DM_DISPLAYFREQUENCY, DM_PELSHEIGHT, DM_PELSWIDTH,
         ENUM_CURRENT_SETTINGS, ENUM_DISPLAY_SETTINGS_MODE,
@@ -135,6 +149,16 @@ mod imp {
         }
         Ok(())
     }
+
+    /// Back to the mode saved in Windows' own settings.
+    pub fn reset(device: &str) -> Result<()> {
+        let dev_w = wide(device);
+        let res = unsafe { ChangeDisplaySettingsExW(PCWSTR(dev_w.as_ptr()), None, None, CDS_TYPE(0), None) };
+        if res != DISP_CHANGE_SUCCESSFUL {
+            return Err(Error::msg(format!("não foi possível repor a resolução (código {})", res.0)));
+        }
+        Ok(())
+    }
 }
 
 #[cfg(not(windows))]
@@ -144,6 +168,9 @@ mod imp {
         Err(Error::Unsupported)
     }
     pub fn apply(_device: &str, _m: DisplayMode) -> Result<()> {
+        Err(Error::Unsupported)
+    }
+    pub fn reset(_device: &str) -> Result<()> {
         Err(Error::Unsupported)
     }
 }

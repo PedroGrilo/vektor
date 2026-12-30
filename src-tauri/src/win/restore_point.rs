@@ -17,6 +17,8 @@ pub struct RestorePoint {
 #[serde(rename_all = "camelCase")]
 pub struct RestorePointResult {
     pub created: bool,
+    /// Nothing went wrong: created, or Windows already has a recent one.
+    pub ok: bool,
     /// PT-PT explanation (why nothing was created, or what was).
     pub message: String,
     pub last: Option<RestorePoint>,
@@ -30,7 +32,7 @@ const LAST_SCRIPT: &str = "$p = Get-ComputerRestorePoint -ErrorAction SilentlyCo
 fn powershell(script: &str) -> Result<(bool, String, String)> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let out = std::process::Command::new("powershell.exe")
+    let out = std::process::Command::new(crate::win::system_exe(crate::win::POWERSHELL))
         .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
@@ -69,6 +71,7 @@ pub fn create(enable_protection: bool) -> Result<RestorePointResult> {
     let (ok, _, err) = powershell(&script)?;
     let after = last()?;
     let created = after.as_ref().is_some_and(|a| before.as_ref().is_none_or(|b| b.date != a.date));
+    let recent = ok && !created;
     let message = if created {
         "Ponto de restauro criado.".to_string()
     } else if !ok && (err.contains("disabled") || err.contains("desativad") || err.contains("0x80042306")) {
@@ -78,7 +81,7 @@ pub fn create(enable_protection: bool) -> Result<RestorePointResult> {
     } else {
         "O Windows só cria um ponto de restauro por cada 24 horas e já existe um recente. Esse continua válido.".to_string()
     };
-    Ok(RestorePointResult { created, message, last: after })
+    Ok(RestorePointResult { created, ok: created || recent, message, last: after })
 }
 
 #[cfg(test)]

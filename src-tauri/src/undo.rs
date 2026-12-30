@@ -21,8 +21,8 @@ pub fn run(step: &Undo) -> Result<()> {
         Undo::NvidiaBaseProfile { snapshot } => nvidia::restore_base_profile(snapshot),
         Undo::MemoryService => memory::uninstall_service_quiet(),
         Undo::DisplayMode { device, width, height, refresh } => {
-            display::modes::set_mode(device, *width, *height, *refresh).map(|_| ())
+            display::modes::restore(device, display::DisplayMode { width: *width, height: *height, refresh: *refresh })
         }
-        Undo::Vibrance { device, previous } => display::vibrance::set_level(device, *previous),
+        Undo::Vibrance { device, previous } => display::vibrance::restore(device, *previous),
     }
 }

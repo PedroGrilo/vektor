@@ -100,11 +100,7 @@ fn load_library() -> Library {
 }
 
 fn save_library(l: &Library) -> Result<()> {
-    std::fs::create_dir_all(journal::data_dir())?;
-    let tmp = library_path().with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(l)?)?;
-    std::fs::rename(tmp, library_path())?;
-    Ok(())
+    crate::win::files::write_atomic(&library_path(), &serde_json::to_vec_pretty(l)?)
 }
 
 /// Detected games with their exe candidates (folder scans are slow; cached).
@@ -243,12 +239,21 @@ pub fn set_exe(id: &str, exe: &str) -> Result<GameInfo> {
     let p = validate_exe(exe)?;
     let mut lib = load_library();
     let p = p.to_string_lossy().to_string();
+    let (old, new) = (g.exe.as_deref().map(file_name_lower), file_name_lower(&p));
     if let Some(m) = lib.manual.iter_mut().find(|m| m.id == id) {
         m.exe = p;
     } else {
         lib.exe.insert(id.to_string(), p);
     }
     save_library(&lib)?;
+    if g.in_session {
+        // Game Mode knows the game by its file name: follow the new one.
+        let mut cfg = crate::session::load_config();
+        if let Some(s) = cfg.games.iter_mut().find(|s| Some(&s.exe) == old.as_ref()) {
+            s.exe = new;
+            crate::session::set_config(cfg)?;
+        }
+    }
     get(id)
 }
 
@@ -337,7 +342,7 @@ pub fn set_session(id: &str, on: bool) -> Result<GameInfo> {
     let g = get(id)?;
     let exe = g.exe.as_deref().ok_or_else(|| Error::Unavailable("executável do jogo não encontrado".into()))?;
     let file = file_name_lower(exe);
-    let mut cfg = crate::session::load_config();
+    let mut cfg = crate::session::editable_config();
     cfg.games.retain(|s| s.exe != file);
     if on {
         cfg.games.push(crate::session::SessionGame { exe: file, name: g.name.clone(), display: is_cs2(exe) });
@@ -372,11 +377,21 @@ pub fn running_processes() -> Result<Vec<RunningProcess>> {
     Ok(v)
 }
 
+/// Display name of a game, hidden ones included. Cheap enough to call for every line
+/// of the change log, unlike [`list`], which looks at every running process.
+fn name_of(id: &str) -> Option<String> {
+    if let Some(m) = load_library().manual.into_iter().find(|m| m.id == id) {
+        return Some(m.name);
+    }
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    cache.get_or_insert_with(scan).iter().find(|s| s.game.id == id).map(|s| s.game.name.clone())
+}
+
 /// Friendly name for a `game:<id>:<kind>` journal id, for the Restore page.
 pub fn describe_tweak_id(tid: &str) -> Option<String> {
     let rest = tid.strip_prefix("game:")?;
     let (gid, kind) = rest.rsplit_once(':')?;
-    let name = list(false).ok()?.into_iter().find(|g| g.id == gid).map(|g| g.name).unwrap_or_else(|| gid.to_string());
+    let name = name_of(gid).unwrap_or_else(|| gid.to_string());
     let what = match kind {
         "priority" => "prioridade de CPU alta",
         "gpu" => "GPU de alto desempenho",

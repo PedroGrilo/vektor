@@ -29,11 +29,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             "stop-session" => {
                 let _ = crate::session::stop();
             }
-            "quit" => {
-                // Leave the system as the user had it before quitting.
-                let _ = crate::session::stop();
-                app.exit(0);
-            }
+            "quit" => app.exit(0),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -48,7 +44,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn show_main(app: &AppHandle) {
+/// Bring the window back from the tray, or to the front.
+pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.emit(VISIBLE_EVENT, true);

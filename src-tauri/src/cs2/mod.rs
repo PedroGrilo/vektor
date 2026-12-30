@@ -172,12 +172,7 @@ pub fn userdata_dir(account_id: u32) -> Result<PathBuf> {
 }
 
 pub fn is_running() -> bool {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-    let mut sys = System::new();
-    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    sys.processes()
-        .values()
-        .any(|p| p.name().to_string_lossy().eq_ignore_ascii_case("cs2.exe"))
+    crate::system::is_running("cs2.exe")
 }
 
 fn parse_users(doc: &vdf::Vdf) -> Vec<SteamUser> {

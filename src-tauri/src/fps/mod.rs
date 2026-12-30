@@ -126,11 +126,7 @@ fn load_config() -> Config {
 }
 
 fn write_json<T: Serialize>(path: &std::path::Path, v: &T) -> Result<()> {
-    std::fs::create_dir_all(journal::data_dir())?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(v)?)?;
-    std::fs::rename(tmp, path)?;
-    Ok(())
+    crate::win::files::write_atomic(path, &serde_json::to_vec_pretty(v)?)
 }
 
 /// The file is untrusted input: malformed or non-finite entries are dropped.
@@ -305,6 +301,12 @@ pub fn stop() -> Result<FpsStatus> {
         finish(&mut st);
     }
     Ok(status())
+}
+
+/// Vektor is closing: keep what was recorded and end the capture, which Windows
+/// would otherwise leave running until the next restart.
+pub fn on_exit() {
+    finish(&mut lock(&STATE));
 }
 
 pub fn set_auto(auto: bool) -> Result<FpsStatus> {

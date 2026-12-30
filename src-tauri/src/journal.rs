@@ -3,12 +3,13 @@
 //! Stored at `%ProgramData%\Vektor\journal.json`.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
+use crate::win::files;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "UPPERCASE")]
@@ -62,6 +63,10 @@ struct JournalFile {
 
 static LOCK: Mutex<()> = Mutex::new(());
 
+fn lock() -> MutexGuard<'static, ()> {
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 // ---------- dated change log ----------
 
 /// When an optimization was applied or reverted, for the before/after view.
@@ -89,7 +94,7 @@ fn parse_log(bytes: &[u8]) -> Vec<ChangeEvent> {
 
 /// Oldest first.
 pub fn change_log() -> Vec<ChangeEvent> {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = lock();
     std::fs::read(log_path()).map(|b| parse_log(&b)).unwrap_or_default()
 }
 
@@ -103,10 +108,7 @@ fn log_event(id: &str, applied: bool) {
     if v.len() > MAX_EVENTS {
         v.drain(..v.len() - MAX_EVENTS);
     }
-    let tmp = log_path().with_extension("json.tmp");
-    if std::fs::write(&tmp, serde_json::to_vec(&v).unwrap_or_default()).is_ok() {
-        let _ = std::fs::rename(tmp, log_path());
-    }
+    let _ = files::write_atomic(&log_path(), &serde_json::to_vec(&v).unwrap_or_default());
 }
 
 pub fn data_dir() -> PathBuf {
@@ -132,25 +134,53 @@ fn path() -> PathBuf {
     data_dir().join("journal.json")
 }
 
-fn load() -> Result<JournalFile> {
-    match std::fs::read(path()) {
-        Ok(b) => Ok(serde_json::from_slice(&b)?),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(JournalFile::default()),
-        Err(e) => Err(e.into()),
+fn copy_of(path: &Path) -> PathBuf {
+    path.with_extension("json.bak")
+}
+
+/// A PC that crashes at the wrong moment can leave the journal unreadable. Without
+/// it nothing could be undone or applied any more, so fall back to the second copy
+/// and, failing that, start a new one (the damaged file is kept for support).
+fn load_from(path: &Path) -> Result<JournalFile> {
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(JournalFile::default()),
+        Err(e) => return Err(e.into()),
+    };
+    let e = match serde_json::from_slice(&bytes) {
+        Ok(j) => return Ok(j),
+        Err(e) => e,
+    };
+    // Intact, but written by a newer Vektor: leave it for that version to undo.
+    if serde_json::from_slice::<serde_json::Value>(&bytes).is_ok() {
+        return Err(e.into());
     }
+    if let Some(j) = std::fs::read(copy_of(path)).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
+        return Ok(j);
+    }
+    std::fs::rename(path, path.with_extension("json.damaged"))?;
+    Ok(JournalFile::default())
+}
+
+fn save_to(path: &Path, j: &JournalFile) -> Result<()> {
+    let bytes = serde_json::to_vec_pretty(j)?;
+    files::write_atomic(path, &bytes)?;
+    // Best effort: the journal itself is already safe.
+    let _ = files::write_atomic(&copy_of(path), &bytes);
+    Ok(())
+}
+
+fn load() -> Result<JournalFile> {
+    load_from(&path())
 }
 
 fn save(j: &JournalFile) -> Result<()> {
-    std::fs::create_dir_all(data_dir())?;
-    let tmp = path().with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(j)?)?;
-    std::fs::rename(tmp, path())?;
-    Ok(())
+    save_to(&path(), j)
 }
 
 /// Record an undo step for `tweak_id`. Call this BEFORE making the change.
 pub fn record(tweak_id: &str, undo: Undo) -> Result<()> {
-    let _g = LOCK.lock().unwrap();
+    let _g = lock();
     let mut j = load()?;
     let new = !j.entries.contains_key(tweak_id);
     j.entries.entry(tweak_id.to_string()).or_default().push(undo);
@@ -163,7 +193,7 @@ pub fn record(tweak_id: &str, undo: Undo) -> Result<()> {
 
 /// Drop the entries for `tweak_id` without running them (the change was undone by hand).
 pub fn forget(tweak_id: &str) -> Result<()> {
-    let _g = LOCK.lock().unwrap();
+    let _g = lock();
     let mut j = load()?;
     if j.entries.remove(tweak_id).is_some() {
         save(&j)?;
@@ -172,13 +202,19 @@ pub fn forget(tweak_id: &str) -> Result<()> {
     Ok(())
 }
 
+/// Undo steps recorded for `tweak_id`, oldest first.
+pub fn steps(tweak_id: &str) -> Vec<Undo> {
+    let _g = lock();
+    load().ok().and_then(|mut j| j.entries.remove(tweak_id)).unwrap_or_default()
+}
+
 pub fn is_applied(tweak_id: &str) -> bool {
-    let _g = LOCK.lock().unwrap();
+    let _g = lock();
     load().map(|j| j.entries.contains_key(tweak_id)).unwrap_or(false)
 }
 
 pub fn applied_ids() -> Vec<String> {
-    let _g = LOCK.lock().unwrap();
+    let _g = lock();
     load().map(|j| j.entries.keys().cloned().collect()).unwrap_or_default()
 }
 
@@ -186,7 +222,7 @@ pub fn applied_ids() -> Vec<String> {
 /// kept in the journal so a later retry can finish the job.
 pub fn revert(tweak_id: &str) -> Result<()> {
     let steps = {
-        let _g = LOCK.lock().unwrap();
+        let _g = lock();
         let j = load()?;
         j.entries.get(tweak_id).cloned().unwrap_or_default()
     };
@@ -198,7 +234,7 @@ pub fn revert(tweak_id: &str) -> Result<()> {
             first_err.get_or_insert(e);
         }
     }
-    let _g = LOCK.lock().unwrap();
+    let _g = lock();
     let mut j = load()?;
     if failed.is_empty() {
         if j.entries.remove(tweak_id).is_some() {
@@ -224,6 +260,47 @@ pub fn revert_all() -> Result<()> {
     match first_err {
         Some(e) => Err(e),
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod storage_tests {
+    use super::*;
+
+    fn entry(j: &mut JournalFile, id: &str) {
+        j.entries.insert(id.into(), vec![Undo::MemoryService]);
+    }
+
+    #[test]
+    fn a_damaged_journal_falls_back_to_the_copy_then_to_empty() {
+        let dir = std::env::temp_dir().join(format!("vektor-journal-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("journal.json");
+        assert!(load_from(&path).unwrap().entries.is_empty(), "no journal yet");
+
+        let mut j = JournalFile::default();
+        entry(&mut j, "power-plan");
+        save_to(&path, &j).unwrap();
+        entry(&mut j, "hags");
+        save_to(&path, &j).unwrap();
+
+        // What a power cut leaves behind: the right size, full of zeros.
+        std::fs::write(&path, [0u8; 64]).unwrap();
+        assert_eq!(load_from(&path).unwrap().entries.len(), 2, "nothing may be lost");
+
+        std::fs::write(copy_of(&path), b"").unwrap();
+        assert!(load_from(&path).unwrap().entries.is_empty());
+        assert!(!path.exists() && dir.join("journal.json.damaged").exists());
+        // ...and it works again from here.
+        save_to(&path, &j).unwrap();
+        assert_eq!(load_from(&path).unwrap().entries.len(), 2);
+
+        // Going back to an older Vektor must not throw away what the newer one recorded.
+        let newer = br#"{"entries":{"x":[{"kind":"not-invented-yet"}]}}"#;
+        std::fs::write(&path, newer).unwrap();
+        assert!(load_from(&path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), newer);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
 

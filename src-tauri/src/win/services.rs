@@ -9,6 +9,10 @@ pub const START_DISABLED: u32 = 4;
 
 /// Restore start type, then start the service if it was running before.
 pub fn restore(name: &str, start: u32, running: bool) -> Result<()> {
+    if start_type(name)?.is_none() {
+        // Windows removed it since (an optional feature turned off): nothing to put back.
+        return Ok(());
+    }
     imp::set_start_type(name, start)?;
     if running {
         imp::start(name)?;
@@ -60,7 +64,7 @@ mod imp {
         ChangeServiceConfigW, CloseServiceHandle, ControlService, ENUM_SERVICE_TYPE, OpenSCManagerW,
         OpenServiceW, QueryServiceStatus, SC_HANDLE, SC_MANAGER_CONNECT, SERVICE_CHANGE_CONFIG,
         SERVICE_CONTROL_STOP, SERVICE_ERROR, SERVICE_NO_CHANGE, SERVICE_QUERY_STATUS, SERVICE_RUNNING,
-        SERVICE_START, SERVICE_START_TYPE, SERVICE_STATUS, SERVICE_STOP, SERVICE_STOPPED, StartServiceW,
+        SERVICE_START, SERVICE_START_PENDING, SERVICE_START_TYPE, SERVICE_STATUS, SERVICE_STOP, SERVICE_STOPPED, StartServiceW,
     };
     use windows::core::{HSTRING, PCWSTR};
 
@@ -139,7 +143,7 @@ mod imp {
 
     pub fn start(name: &str) -> Result<()> {
         let h = open(name, SERVICE_START | SERVICE_QUERY_STATUS)?;
-        if status(&h)?.dwCurrentState == SERVICE_RUNNING {
+        if matches!(status(&h)?.dwCurrentState, SERVICE_RUNNING | SERVICE_START_PENDING) {
             return Ok(());
         }
         unsafe { StartServiceW(h.svc, None) }

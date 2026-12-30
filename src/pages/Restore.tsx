@@ -88,7 +88,7 @@ function RestorePointPanel() {
       const r = await backend.restorePointCreate(enableProtection);
       last.setData(r.last);
       setNeedsProtection(!r.created && r.message.includes("Proteção do Sistema"));
-      toast(r.created ? "ok" : "err", r.message);
+      toast(r.ok ? "ok" : "err", r.message);
     } catch (e) {
       toast("err", String(e));
     } finally {

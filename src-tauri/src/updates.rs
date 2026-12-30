@@ -38,10 +38,7 @@ fn err(e: tauri_plugin_updater::Error) -> Error {
 
 async fn find(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>> {
     app.updater_builder()
-        // Leave the PC as the user had it (resolution, vibrance) before the app exits.
-        .on_before_exit(|| {
-            let _ = crate::session::stop();
-        })
+        .on_before_exit(crate::on_exit)
         .build()
         .map_err(err)?
         .check()

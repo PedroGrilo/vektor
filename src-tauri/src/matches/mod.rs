@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 use crate::journal;
+use crate::win::files::write_atomic;
 use tracker::{LiveMatch, MatchRecord, Payload, Tracker};
 
 pub const PORT: u16 = 31982;
@@ -89,8 +90,7 @@ fn token() -> String {
         return s.token;
     }
     let token = new_token();
-    let _ = std::fs::create_dir_all(journal::data_dir());
-    let _ = std::fs::write(&path, serde_json::to_vec(&Secret { token: token.clone() }).unwrap_or_default());
+    let _ = write_atomic(&path, &serde_json::to_vec(&Secret { token: token.clone() }).unwrap_or_default());
     token
 }
 
@@ -160,12 +160,7 @@ fn load() -> Vec<MatchRecord> {
 }
 
 fn write(all: &[MatchRecord]) -> Result<()> {
-    std::fs::create_dir_all(journal::data_dir())?;
-    let path = history_path();
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(all)?)?;
-    std::fs::rename(tmp, path)?;
-    Ok(())
+    write_atomic(&history_path(), &serde_json::to_vec_pretty(all)?)
 }
 
 pub fn history() -> Result<Vec<MatchRecord>> {

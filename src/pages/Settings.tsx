@@ -52,7 +52,7 @@ export default function Settings() {
       <PageHead eyebrow="// definições" title="Definições" desc="Comportamento da aplicação, atualizações e suporte." />
 
       {__LITE__ ? (
-        <div className="callout info"><Info size={18} /><span>Vektor Lite não se atualiza sozinho. Instalado, a limpeza de memória corre como serviço do Windows (desinstalar remove-o); o .exe portátil não instala nada. As alterações ficam em %ProgramData%\Vektor e podem ser revertidas em Restaurar, mesmo depois de apagar o .exe e voltar a corrê-lo.</span></div>
+        <div className="callout info"><Info size={18} /><span>Vektor Lite não se atualiza sozinho. A limpeza de memória corre como serviço do Windows: o instalador liga-a e desinstalar remove-a; no .exe portátil és tu que a instalas e removes em Memória. As alterações ficam em %ProgramData%\Vektor e podem ser revertidas em Restaurar, mesmo depois de apagar o .exe e voltar a corrê-lo.</span></div>
       ) : <Updates />}
 
       <div className="stack" style={{ gap: 10, marginTop: ROWS.length ? 16 : 0 }}>

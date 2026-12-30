@@ -47,7 +47,7 @@ From version 1.1.0 on you do not need to come back here for new versions: Vektor
 For PCs that are not used for gaming (clients, office, family), each release also has Vektor Lite in two forms:
 
 - `Vektor-Lite_x.y.z_x64-setup.exe` installs it and turns on the memory cleaner: a `VektorLiteMemory` Windows service that purges the standby list whenever free memory runs low, tuned for PCs with little RAM (standby from 512 MB, free memory below a quarter of the RAM, checked every 3 s). The rules can be changed in Memória; uninstalling removes the service.
-- `Vektor-Lite_x.y.z_portable.exe` is a single file you can run from a USB stick, with nothing installed. It can purge memory on demand but not run the service.
+- `Vektor-Lite_x.y.z_portable.exe` is a single file you can run from a USB stick, with nothing installed. The memory cleaner service stays off until you turn it on in Memória; remove it there before you delete the file.
 
 It keeps the general parts (dashboard, Windows tweaks, startup apps, cleanup, memory, DNS, restore) and leaves out games, Game Mode, CS2, NVIDIA, the tray and the updater. Gaming-only and battery-hungry tweaks are hidden, and the one-click boost leaves the power plan alone. Changes are kept in `%ProgramData%\Vektor`, so running the exe again later still lets you revert them.
 
@@ -93,6 +93,8 @@ It can also close a fixed list of background apps. Steam and CS2 are never on th
 
 Windows keeps recently used files in a "standby" cache and sometimes fails to release it fast enough, which shows up as stutter. Vektor installs a small Windows service, `VektorMemory`, that clears the standby list when it grows past a size you choose **and** free memory drops below a limit you choose. This is the same idea as the well-known ISLC tool.
 
+The service has more rights than you do, so its program must be where only administrators can change it. If you install Vektor outside Program Files, the service runs from a copy in `C:\Program Files\VektorMemory`, which is updated with Vektor and removed with the service.
+
 The page shows how RAM is split between in use, modified, standby and free, and tells you which half of the rule is met right now. There is also a "Purge now" button.
 
 #### Suggested settings
@@ -127,6 +129,8 @@ A watcher notices when `cs2.exe` starts and, if you enabled it:
 When the game exits, everything is put back. If Vektor crashes mid-session, it cleans up the next time it starts.
 
 ### Counter-Strike 2
+
+For people who have the game: the page opens from its card in **Jogos**.
 
 - Finds Steam, the game and your accounts.
 - Four config presets (max FPS, competitive, visibility, low-end PC), written as `vektor.cfg` and hooked into `autoexec.cfg`, plus video settings.

@@ -12,6 +12,7 @@ use super::vdf::{self, Vdf};
 use super::{Cs2Config, VideoSettings};
 use crate::error::{Error, Result};
 use crate::journal::{self, Undo};
+use crate::win::files;
 
 pub const TWEAK_ID: &str = "cs2-config";
 pub const CFG_NAME: &str = "vektor";
@@ -92,6 +93,20 @@ pub fn render_cfg(cfg: &Cs2Config) -> String {
     out
 }
 
+/// The part of a cfg line before its comment. "//" inside quotes is text (a link in a
+/// chat bind, for example).
+fn without_comment(line: &str) -> &str {
+    let mut quoted = false;
+    for (i, c) in line.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            '/' if !quoted && line[i..].starts_with("//") => return &line[..i],
+            _ => {}
+        }
+    }
+    line
+}
+
 /// Split a cfg line into tokens, honouring double quotes.
 fn split_tokens(line: &str) -> Vec<String> {
     let mut toks = Vec::new();
@@ -122,7 +137,7 @@ fn split_tokens(line: &str) -> Vec<String> {
 pub fn parse_cfg(text: &str) -> Cs2Config {
     let mut cfg = Cs2Config::default();
     for raw in text.lines() {
-        let line = raw.split("//").next().unwrap_or("").trim();
+        let line = without_comment(raw).trim();
         if line.is_empty() {
             continue;
         }
@@ -145,20 +160,22 @@ pub fn parse_cfg(text: &str) -> Cs2Config {
     cfg
 }
 
-/// Return autoexec text that contains `exec vektor`, or None if already present.
-pub fn ensure_exec_line(existing: &str) -> Option<String> {
-    let present = existing.lines().any(|l| {
-        let t = split_tokens(l.split("//").next().unwrap_or(""));
+/// The user's autoexec with `exec vektor` added at the end, or None if already there.
+/// Works on bytes: the file may be in an old encoding (accents saved by Notepad as
+/// ANSI), and what the user wrote must come out exactly as it went in.
+pub fn ensure_exec_line(existing: &[u8]) -> Option<Vec<u8>> {
+    let present = String::from_utf8_lossy(existing).lines().any(|l| {
+        let t = split_tokens(without_comment(l));
         t.len() >= 2 && t[0] == "exec" && t[1].trim_end_matches(".cfg").eq_ignore_ascii_case(CFG_NAME)
     });
     if present {
         return None;
     }
-    let mut out = existing.to_string();
-    if !out.is_empty() && !out.ends_with('\n') {
-        out.push('\n');
+    let mut out = existing.to_vec();
+    if !out.is_empty() && !out.ends_with(b"\n") {
+        out.push(b'\n');
     }
-    out.push_str(&format!("exec {CFG_NAME}\n"));
+    out.extend_from_slice(format!("exec {CFG_NAME}\n").as_bytes());
     Some(out)
 }
 
@@ -240,25 +257,10 @@ fn backup_root() -> PathBuf {
     journal::backup_dir().join(TWEAK_ID)
 }
 
-fn index_path() -> PathBuf {
-    backup_root().join("index.json")
-}
-
-/// Paths already journaled in the current application of [`TWEAK_ID`].
-fn recorded_paths() -> Vec<PathBuf> {
-    if !journal::is_applied(TWEAK_ID) {
-        return Vec::new();
-    }
-    std::fs::read(index_path())
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
-}
-
 /// Back up `path` (if it exists) and record the undo step, once per application.
 fn journal_file(path: &Path) -> Result<()> {
-    let mut recorded = recorded_paths();
-    if recorded.iter().any(|p| p == path) {
+    let steps = journal::steps(TWEAK_ID);
+    if steps.iter().any(|s| matches!(s, Undo::File { path: p, .. } if p == path)) {
         return Ok(());
     }
     std::fs::create_dir_all(backup_root())?;
@@ -268,32 +270,52 @@ fn journal_file(path: &Path) -> Result<()> {
             .map(|d| d.as_millis())
             .unwrap_or(0);
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let dst = backup_root().join(format!("{stamp}-{}-{name}", recorded.len()));
+        let dst = backup_root().join(format!("{stamp}-{}-{name}", steps.len()));
         std::fs::copy(path, &dst)?;
         Some(dst)
     } else {
         None
     };
-    journal::record(TWEAK_ID, Undo::File { path: path.to_path_buf(), backup })?;
-    recorded.push(path.to_path_buf());
-    std::fs::write(index_path(), serde_json::to_vec(&recorded)?)?;
-    Ok(())
+    journal::record(TWEAK_ID, Undo::File { path: path.to_path_buf(), backup })
 }
 
-fn write_journaled(path: &Path, contents: &str) -> Result<()> {
+/// Contents of a file that may not exist. Any other failure is an error: taking it
+/// for an empty file would replace the user's own.
+fn read_existing(path: &Path) -> Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(b) => Ok(Some(b)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn write_journaled(path: &Path, contents: &[u8]) -> Result<()> {
     journal_file(path)?;
+    write_unlocked(path, contents)
+}
+
+/// Many players make these files read-only so the game cannot change them. Write all
+/// the same, and leave the lock on.
+fn write_unlocked(path: &Path, contents: &[u8]) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(path, contents)?;
-    Ok(())
+    let locked = std::fs::metadata(path).is_ok_and(|m| m.permissions().readonly());
+    if locked {
+        files::set_readonly(path, false)?;
+    }
+    let written = std::fs::write(path, contents);
+    if locked {
+        files::set_readonly(path, true)?;
+    }
+    Ok(written?)
 }
 
 // ---------- public API ----------
 
 pub fn read(account_id: u32) -> Result<Cs2Config> {
-    let mut cfg = std::fs::read_to_string(cfg_dir()?.join(format!("{CFG_NAME}.cfg")))
-        .map(|t| parse_cfg(&t))
+    let mut cfg = std::fs::read(cfg_dir()?.join(format!("{CFG_NAME}.cfg")))
+        .map(|b| parse_cfg(&String::from_utf8_lossy(&b)))
         .unwrap_or_default();
     let mut values = read_video(&video_path(account_id)?);
     let num = |m: &mut BTreeMap<String, String>, k: &str| m.remove(k).and_then(|v| v.trim().parse().ok());
@@ -316,18 +338,21 @@ pub fn apply(account_id: u32, cfg: &Cs2Config) -> Result<()> {
         ));
     }
 
-    write_journaled(&cfg_dir.join(format!("{CFG_NAME}.cfg")), &render_cfg(cfg))?;
+    write_journaled(&cfg_dir.join(format!("{CFG_NAME}.cfg")), render_cfg(cfg).as_bytes())?;
 
     let autoexec = cfg_dir.join("autoexec.cfg");
-    let existing = std::fs::read_to_string(&autoexec).unwrap_or_default();
+    let existing = read_existing(&autoexec)?.unwrap_or_default();
     if let Some(text) = ensure_exec_line(&existing) {
         write_journaled(&autoexec, &text)?;
     }
 
     if !overrides.is_empty() {
-        let existing = std::fs::read_to_string(&video).ok();
+        let existing = read_existing(&video)?
+            .map(String::from_utf8)
+            .transpose()
+            .map_err(|_| Error::msg("cs2_video.txt tem caracteres inválidos. Apaga-o e abre o CS2 uma vez para o jogo o refazer."))?;
         let merged = merge_video(existing.as_deref(), &overrides)?;
-        write_journaled(&video, &merged)?;
+        write_journaled(&video, merged.as_bytes())?;
     }
     Ok(())
 }
@@ -393,10 +418,43 @@ mod tests {
 
     #[test]
     fn autoexec_line() {
-        assert_eq!(ensure_exec_line("").as_deref(), Some("exec vektor\n"));
-        assert_eq!(ensure_exec_line("bind x y").as_deref(), Some("bind x y\nexec vektor\n"));
-        assert!(ensure_exec_line("// c\nexec vektor.cfg\n").is_none());
-        assert!(ensure_exec_line("exec \"vektor\"\n").is_none());
+        assert_eq!(ensure_exec_line(b"").as_deref(), Some(b"exec vektor\n".as_slice()));
+        assert_eq!(ensure_exec_line(b"bind x y").as_deref(), Some(b"bind x y\nexec vektor\n".as_slice()));
+        assert!(ensure_exec_line(b"// c\nexec vektor.cfg\n").is_none());
+        assert!(ensure_exec_line(b"exec \"vektor\"\n").is_none());
+        assert!(ensure_exec_line(b"// exec vektor\n").is_some());
+    }
+
+    #[test]
+    fn an_autoexec_in_ansi_keeps_every_byte() {
+        // "// configuração" as saved by an old Notepad (Windows-1252), then a bind.
+        let mine = b"// configura\xE7\xE3o\r\nbind \"k\" \"toggleconsole\"\r\n";
+        let out = ensure_exec_line(mine).unwrap();
+        assert_eq!(&out[..mine.len()], mine);
+        assert_eq!(&out[mine.len()..], b"exec vektor\n");
+        assert!(ensure_exec_line(&out).is_none());
+    }
+
+    #[test]
+    fn a_link_in_a_bind_is_not_a_comment() {
+        let mut c = sample();
+        c.binds.insert("l".into(), "say https://grilo.net".into());
+        validate(&c).unwrap();
+        assert_eq!(parse_cfg(&render_cfg(&c)).binds, c.binds);
+        assert_eq!(without_comment("fps_max 0 // sem limite").trim(), "fps_max 0");
+    }
+
+    #[test]
+    fn a_locked_file_is_written_and_stays_locked() {
+        let p = std::env::temp_dir().join(format!("vektor-locked-{}.cfg", std::process::id()));
+        std::fs::write(&p, b"mine").unwrap();
+        files::set_readonly(&p, true).unwrap();
+        write_unlocked(&p, b"new").unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"new");
+        assert!(std::fs::metadata(&p).unwrap().permissions().readonly());
+        files::set_readonly(&p, false).unwrap();
+        std::fs::remove_file(&p).unwrap();
+        assert!(read_existing(&p).unwrap().is_none());
     }
 
     #[test]

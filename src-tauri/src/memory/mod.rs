@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
+use crate::win::files::write_atomic;
 
 /// Journal id so "Reverter tudo" also removes the service.
 const SERVICE_TWEAK_ID: &str = "memory-service";
@@ -20,12 +21,16 @@ const SERVICE_TWEAK_ID: &str = "memory-service";
 pub const SERVICE_ARG: &str = "--memory-service";
 /// Run by the Vektor Lite installer: install and start the service, then exit.
 pub const INSTALL_ARG: &str = "--install-memory-service";
+/// Run by the Vektor Lite uninstaller, which turned it on.
+pub const UNINSTALL_ARG: &str = "--uninstall-memory-service";
 
 const LITE: bool = cfg!(feature = "lite");
 
 // Lite has its own service so installing or removing one edition never touches the other's.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const SERVICE_NAME: &str = if LITE { "VektorLiteMemory" } else { "VektorMemory" };
+/// Service of the edition this is not.
+const OTHER_SERVICE_NAME: &str = if LITE { "VektorMemory" } else { "VektorLiteMemory" };
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const SERVICE_DISPLAY: &str = if LITE { "Vektor Lite Memory Cleaner" } else { "Vektor Memory Cleaner" };
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -86,8 +91,6 @@ pub struct MemoryStatus {
     pub last_purge: Option<String>,
     pub last_check: Option<String>,
     pub last_error: Option<String>,
-    /// The service needs the app installed in Program Files (not the portable exe).
-    pub service_allowed: bool,
 }
 
 /// State reported by the service: purge counters, a heartbeat and the last failure.
@@ -114,19 +117,11 @@ fn counters_path() -> PathBuf {
 
 /// Parse untrusted config bytes; anything invalid falls back to defaults.
 pub(crate) fn parse_config(bytes: &[u8]) -> MemoryConfig {
-    serde_json::from_slice::<MemoryConfig>(bytes).unwrap_or_default().clamped()
+    serde_json::from_slice::<MemoryConfig>(bytes).unwrap_or_else(|_| MemoryConfig::edition_default()).clamped()
 }
 
 pub(crate) fn load_config() -> MemoryConfig {
     std::fs::read(config_path()).map(|b| parse_config(&b)).unwrap_or_else(|_| MemoryConfig::edition_default())
-}
-
-fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
-    std::fs::create_dir_all(crate::journal::data_dir())?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(tmp, path)?;
-    Ok(())
 }
 
 pub(crate) fn load_counters() -> ServiceCounters {
@@ -136,9 +131,16 @@ pub(crate) fn load_counters() -> ServiceCounters {
         .unwrap_or_default()
 }
 
+/// The service writes this every 30 s, so unlike [`write_atomic`] it does not force
+/// the disk to flush: that could stall a game on a hard drive, and all there is to
+/// lose is a counter.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn save_counters(c: &ServiceCounters) -> Result<()> {
-    write_atomic(&counters_path(), &serde_json::to_vec_pretty(c)?)
+    std::fs::create_dir_all(crate::journal::data_dir())?;
+    let tmp = counters_path().with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(c)?)?;
+    std::fs::rename(tmp, counters_path())?;
+    Ok(())
 }
 
 /// Current UTC time as ISO 8601 (`2026-10-15T18:30:00Z`) without extra crates.
@@ -186,7 +188,6 @@ pub fn status() -> Result<MemoryStatus> {
         // Heartbeat and error describe a live service; stale ones would mislead.
         last_check: counters.last_check.filter(|_| running),
         last_error: counters.last_error.filter(|_| running),
-        service_allowed: service::install_allowed(),
     })
 }
 
@@ -201,12 +202,36 @@ pub fn install_service() -> Result<MemoryStatus> {
     if !config_path().exists() {
         write_atomic(&config_path(), &serde_json::to_vec_pretty(&MemoryConfig::edition_default())?)?;
     }
-    let already = service::query()?.0;
-    if !already {
+    if !service::query()?.0 && !crate::journal::is_applied(SERVICE_TWEAK_ID) {
         crate::journal::record(SERVICE_TWEAK_ID, crate::journal::Undo::MemoryService)?;
     }
-    service::install()?;
+    if let Err(e) = service::install() {
+        // Not there after all: Restaurar must not list it.
+        if matches!(service::query(), Ok((false, _))) {
+            let _ = crate::journal::forget(SERVICE_TWEAK_ID);
+        }
+        return Err(e);
+    }
     status()
+}
+
+/// After an install or update of Vektor: a service that was on goes on with the new
+/// version, from wherever Vektor is now. By default a newer setup uninstalls the old
+/// version first, and the service with it; the journal still remembers it was on
+/// (for either edition, so not when the other one's service is there).
+pub fn refresh_service() {
+    let installed = service::query().is_ok_and(|(installed, _)| installed);
+    let was_on = || crate::journal::is_applied(SERVICE_TWEAK_ID) && !crate::win::services::exists(OTHER_SERVICE_NAME);
+    if installed || was_on() {
+        let _ = service::install();
+    }
+}
+
+/// At startup: the service's own copy of the program follows this one.
+pub fn refresh_service_copy() {
+    if service::copy_is_stale().unwrap_or(false) {
+        let _ = service::install();
+    }
 }
 
 pub fn uninstall_service() -> Result<MemoryStatus> {
@@ -251,8 +276,8 @@ mod tests {
 
     #[test]
     fn invalid_config_falls_back_to_defaults() {
-        assert_eq!(parse_config(b"not json"), MemoryConfig::default());
-        assert_eq!(parse_config(br#"{"enabled":"yes"}"#), MemoryConfig::default());
+        assert_eq!(parse_config(b"not json"), MemoryConfig::edition_default());
+        assert_eq!(parse_config(br#"{"enabled":"yes"}"#), MemoryConfig::edition_default());
     }
 
     #[test]

@@ -87,6 +87,13 @@ pub struct LiveStats {
     pub active_game: Option<String>,
 }
 
+/// Is there a process of `exe` (file name) right now?
+pub fn is_running(exe: &str) -> bool {
+    let mut sys = System::new();
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing());
+    sys.processes().values().any(|p| p.name().eq_ignore_ascii_case(exe))
+}
+
 const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 
 pub fn info() -> Result<SystemInfo> {
@@ -182,6 +189,38 @@ fn zen_generation() -> Option<u8> {
     None
 }
 
+/// Names of the graphics cards Windows can use right now.
+#[cfg(windows)]
+fn present_gpus() -> Vec<String> {
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
+    // SAFETY: plain COM calls; an adapter past the last one is reported as an error.
+    unsafe {
+        let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory1>() else { return Vec::new() };
+        (0..)
+            .map_while(|i| factory.EnumAdapters1(i).ok())
+            .filter_map(|a| a.GetDesc1().ok())
+            .map(|d| String::from_utf16_lossy(&d.Description).trim_end_matches('\0').trim().to_string())
+            .collect()
+    }
+}
+
+#[cfg(not(windows))]
+fn present_gpus() -> Vec<String> {
+    Vec::new()
+}
+
+/// The registry remembers every card the PC has had, in no useful order. Keep the ones
+/// that are there now (all of them when that is not known), the most powerful first: a
+/// Ryzen's or an Intel's built-in graphics must not pass for the PC's graphics card.
+fn sort_gpus(mut all: Vec<GpuInfo>, present: &[String]) -> Vec<GpuInfo> {
+    let here = |g: &GpuInfo| present.iter().any(|p| p.eq_ignore_ascii_case(g.name.trim()));
+    if all.iter().any(here) {
+        all.retain(here);
+    }
+    all.sort_by_key(|g| std::cmp::Reverse(g.vram_mb));
+    all
+}
+
 const DISPLAY_CLASS: &str =
     r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 
@@ -217,18 +256,21 @@ fn gpus() -> Vec<GpuInfo> {
         } else {
             Vendor::Other
         };
-        if out.iter().any(|g| g.name == name) {
-            continue;
-        }
         let driver_version = s("DriverVersion");
         let driver_label = match vendor {
             Vendor::Nvidia => driver_version.as_deref().and_then(nvidia_release),
             _ => None,
         };
         let driver_date = s("DriverDate").as_deref().and_then(driver_date_iso);
-        out.push(GpuInfo { name, vendor, driver_version, driver_label, driver_date, vram_mb });
+        let gpu = GpuInfo { name, vendor, driver_version, driver_label, driver_date, vram_mb };
+        match out.iter_mut().find(|g| g.name == gpu.name) {
+            // The same card listed twice (it was in another slot): the newer driver is the real one.
+            Some(old) if old.driver_date < gpu.driver_date => *old = gpu,
+            Some(_) => {}
+            None => out.push(gpu),
+        }
     }
-    out
+    sort_gpus(out, &present_gpus())
 }
 
 #[cfg(windows)]
@@ -288,6 +330,26 @@ mod driver_tests {
         assert_eq!(nvidia_release("32.0.15.0601").as_deref(), Some("506.01"));
         assert_eq!(nvidia_release("garbage"), None);
         assert_eq!(nvidia_release("1.2.3"), None);
+    }
+
+    #[test]
+    fn the_real_card_comes_first() {
+        let gpu = |name: &str, vram_mb: Option<u64>| GpuInfo {
+            name: name.into(),
+            vendor: Vendor::Other,
+            driver_version: None,
+            driver_label: None,
+            driver_date: None,
+            vram_mb,
+        };
+        let names = |v: Vec<GpuInfo>| v.into_iter().map(|g| g.name).collect::<Vec<_>>();
+        let all = || vec![gpu("AMD Radeon(TM) Graphics", Some(512)), gpu("GeForce GTX 1080 Ti", Some(11264)), gpu("GeForce RTX 4070", Some(12282))];
+        // The 1080 Ti was sold; Windows still remembers it.
+        let present = ["AMD Radeon(TM) Graphics".to_string(), "geforce rtx 4070".into(), "Microsoft Basic Render Driver".into()];
+        assert_eq!(names(sort_gpus(all(), &present)), ["GeForce RTX 4070", "AMD Radeon(TM) Graphics"]);
+        // Not known which are there: better one too many than none.
+        assert_eq!(sort_gpus(all(), &[]).len(), 3);
+        assert_eq!(names(sort_gpus(vec![gpu("a", None), gpu("b", Some(1))], &[])), ["b", "a"]);
     }
 
     #[test]

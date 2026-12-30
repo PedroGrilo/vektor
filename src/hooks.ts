@@ -12,15 +12,21 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const [loading, setLoading] = useState(true);
   const fnRef = useRef(fn);
   fnRef.current = fn;
+  // Only the latest request counts: a slow answer to an earlier one (another Steam
+  // account, say) must not replace what the user is looking at now.
+  const latest = useRef(0);
   const reload = useCallback(async () => {
+    const mine = ++latest.current;
     setLoading(true);
     try {
-      setData(await fnRef.current());
+      const v = await fnRef.current();
+      if (mine !== latest.current) return;
+      setData(v);
       setError(null);
     } catch (e) {
-      setError(String(e));
+      if (mine === latest.current) setError(String(e));
     } finally {
-      setLoading(false);
+      if (mine === latest.current) setLoading(false);
     }
   }, []);
   // eslint-disable-next-line react-hooks/exhaustive-deps

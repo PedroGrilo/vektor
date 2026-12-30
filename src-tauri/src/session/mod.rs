@@ -13,6 +13,7 @@ pub mod affinity;
 mod apps;
 mod focus;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
@@ -23,6 +24,7 @@ use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 use crate::display::DisplayMode;
 use crate::error::Result;
 use crate::journal::{self, Undo};
+use crate::win::files::write_atomic;
 
 pub(crate) const TWEAK_ID: &str = "game-session";
 const MAX_GAMES: usize = 64;
@@ -91,6 +93,8 @@ impl Default for SessionConfig {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionStatus {
+    /// Names to show for `config.closeApps`, which may not be running now.
+    pub app_labels: BTreeMap<String, String>,
     pub active: bool,
     pub since: Option<String>,
     pub pid: Option<u32>,
@@ -152,14 +156,6 @@ fn state_path() -> PathBuf {
     journal::data_dir().join("session-state.json")
 }
 
-fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
-    std::fs::create_dir_all(journal::data_dir())?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(tmp, path)?;
-    Ok(())
-}
-
 pub(crate) fn load_config() -> SessionConfig {
     std::fs::read(config_path()).map(|b| parse_config(&b)).unwrap_or_default()
 }
@@ -209,7 +205,9 @@ fn with_rt<T>(f: impl FnOnce(&mut Runtime) -> T) -> T {
 }
 
 fn snapshot(config: SessionConfig) -> SessionStatus {
+    let label = |a: &String| (a.clone(), crate::tweaks::processes::label(a).unwrap_or(a).to_string());
     with_rt(|r| SessionStatus {
+        app_labels: config.close_apps.iter().map(label).collect(),
         active: r.active,
         since: r.since.clone(),
         pid: r.pid,
@@ -219,8 +217,18 @@ fn snapshot(config: SessionConfig) -> SessionStatus {
     })
 }
 
+/// The config to show and edit. With nothing saved yet, CS2 is only suggested to
+/// someone who has it.
+pub(crate) fn editable_config() -> SessionConfig {
+    let mut c = load_config();
+    if !config_path().exists() && crate::cs2::game_exe_path().is_none() {
+        c.games.clear();
+    }
+    c
+}
+
 pub fn status() -> Result<SessionStatus> {
-    Ok(snapshot(load_config()))
+    Ok(snapshot(editable_config()))
 }
 
 pub fn set_config(c: SessionConfig) -> Result<SessionStatus> {
@@ -324,6 +332,8 @@ fn begin(pid: u32, game: &SessionGame) {
     // 4) Vibrance while the game has focus.
     let mut focus = None;
     if let Some(level) = cfg.vibrance.filter(|_| game.display) {
+        // A preview left on would be taken for the user's own level.
+        crate::display::vibrance::end_preview();
         match crate::display::vibrance::get_level("") {
             Ok(original) => match journal::record(TWEAK_ID, Undo::Vibrance { device: String::new(), previous: original }) {
                 Ok(()) => {
@@ -379,12 +389,29 @@ fn end() {
     });
 }
 
-/// Called once at startup: undo a session left behind by a crash.
+/// Called once at startup, for a session left behind by a crash: undo it or, when the
+/// game is still open, go on with it. Starting a new one would take the game's own
+/// resolution and vibrance for the user's.
 pub fn recover() {
-    let leftover = journal::is_applied(TWEAK_ID) || !load_state().reopen.is_empty();
-    if leftover && find_game(&mut System::new(), &load_config().games).is_none() {
-        end();
+    if !journal::is_applied(TWEAK_ID) && load_state().reopen.is_empty() {
+        return;
     }
+    let cfg = load_config();
+    let Some((pid, game)) = find_game(&mut System::new(), &cfg.games) else { return end() };
+    let original = journal::steps(TWEAK_ID).into_iter().find_map(|s| match s {
+        Undo::Vibrance { previous, .. } => Some(previous),
+        _ => None,
+    });
+    let focus = cfg.vibrance.zip(original).map(|(level, original)| focus::FocusLoop::start(pid, level, original));
+    let since = crate::memory::now_iso8601();
+    with_rt(|r| {
+        r.active = true;
+        r.since = Some(since);
+        r.pid = Some(pid);
+        r.game = Some(game.name);
+        r.actions = vec!["Sessão retomada".into()];
+        r.focus = focus;
+    });
 }
 
 /// Start the background watcher thread (called once from lib.rs setup).
