@@ -2,6 +2,7 @@ mod appsettings;
 mod cleanup;
 mod commands;
 mod cs2;
+mod diag;
 mod diagnostics;
 mod display;
 mod dns;
@@ -33,6 +34,7 @@ const AFTER_INSTALL_ARG: &str = "--after-install";
 /// Leave the PC as the user had it, whichever way Vektor is closed.
 fn on_exit() {
     let _ = session::stop();
+    diag::on_exit();
     fps::on_exit();
     display::vibrance::end_preview();
 }
@@ -60,7 +62,7 @@ pub fn run() {
     let start_hidden = !LITE && settings.start_minimized && std::env::args().any(|a| a == "--minimized");
     tauri::Builder::default()
         // First, so a second copy ends before it touches anything: it would undo the
-        // Game Mode session of the one already running in the tray.
+        // Game Mode session and the diagnosis of the one already running in the tray.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show_main(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -71,6 +73,8 @@ pub fn run() {
             if !LITE {
                 session::spawn_watcher();
                 fps::spawn_watcher();
+                // Analyse a recording cut short by a crash of the whole PC.
+                diag::recover();
                 matches::spawn();
                 tray::build(app.handle())?;
             }
@@ -144,6 +148,14 @@ pub fn run() {
             commands::fps_set_auto,
             commands::fps_history,
             commands::fps_delete,
+            // diagnosis (stutter and crashes)
+            commands::diag_status,
+            commands::diag_start,
+            commands::diag_stop,
+            commands::diag_history,
+            commands::diag_report,
+            commands::diag_delete,
+            commands::diag_recent,
             // match history (game state integration)
             commands::matches_status,
             commands::matches_install,

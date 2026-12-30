@@ -2,6 +2,7 @@
 import { api, inTauri } from "./api";
 import type { FpsGraphPoint, FpsSession, FpsStatus, MatchRecord, MatchesStatus } from "./api";
 import type { AppSettings, BenchRecord, BenchStatus, Change, CleanTarget, ConfigPreset, Cs2Config, DisplayInfo, DnsResult, DnsStatus, GameInfo, MemoryConfig, MemoryStatus, NvidiaStatus, RestorePoint, SessionConfig, SessionStatus, StartupEntry, TweakInfo, VibranceInfo } from "./api";
+import { diagMock } from "./mockDiag";
 
 const wait = <T,>(v: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), ms));
 
@@ -185,6 +186,7 @@ const mock: typeof api = {
   gamesRunningProcesses: () => wait([{ name: "Cyberpunk2077.exe", exe: "E:\\Games\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe", memoryMb: 9120 }, { name: "chrome.exe", exe: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", memoryMb: 1830 }]),
   restorePointLast: () => wait(restorePoint),
   restorePointCreate: () => { restorePoint = { description: "Vektor", date: new Date().toISOString() }; return wait({ created: true, ok: true, message: "Ponto de restauro criado.", last: restorePoint }, 2500); },
+  ...diagMock,
   changeLog: () => wait([
     { date: "2026-10-15T20:30:00Z", id: "power-plan", title: "Plano de energia de alto desempenho", applied: true },
     { date: "2026-10-16T17:00:00Z", id: "game-dvr", title: "Desligar Xbox Game Bar e gravação em segundo plano", applied: true },

@@ -1,5 +1,6 @@
 //! Support bundle: a zip on the Desktop with system info, applied tweaks, the
-//! rollback journal and Vektor's own state files. Steam identities are redacted.
+//! rollback journal, the last diagnoses and Vektor's own state files. Steam
+//! identities are redacted.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -19,6 +20,9 @@ const STATE_FILES: &[&str] = &[
     "settings.json",
     "benchmarks.json",
 ];
+
+/// Newest diagnosis reports included.
+const DIAGNOSES: usize = 3;
 
 #[cfg(windows)]
 fn desktop_dir() -> Option<PathBuf> {
@@ -99,6 +103,9 @@ pub fn export() -> Result<String> {
         if let Ok(bytes) = std::fs::read(journal::data_dir().join(f)) {
             add(f, redact_steam_ids(&String::from_utf8_lossy(&bytes)).as_bytes())?;
         }
+    }
+    for (name, bytes) in crate::diag::newest(DIAGNOSES) {
+        add(&format!("diag/{name}"), &bytes)?;
     }
     zip.finish().map_err(zip_err)?;
     Ok(path.to_string_lossy().into_owned())

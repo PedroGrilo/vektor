@@ -1,7 +1,13 @@
 //! Low-level Windows helpers.
+#[cfg(windows)]
+pub mod adl;
+#[cfg(windows)]
+pub mod etw;
 pub mod files;
 pub mod launch;
 pub mod power;
+#[cfg(windows)]
+pub mod privilege;
 pub mod registry;
 pub mod restore_point;
 pub mod services;

@@ -397,6 +397,152 @@ export interface ChangeEvent {
   applied: boolean;
 }
 
+// ---------- diagnosis (stutter and crashes) ----------
+/** game: until it closes or crashes. benchmark: 3 minutes of it. latency: 1 minute, no game. */
+export type DiagMode = "game" | "benchmark" | "latency";
+export type DiagOutcome = "closed" | "stopped" | "crash" | "hang" | "blue-screen" | "power-loss" | "restarted" | "interrupted";
+export type DiagSeverity = "critical" | "warning" | "good" | "info";
+
+/** One second of a recording; a few of them merged in a finished report. Missing values were not measured. */
+export interface DiagSample {
+  /** seconds since the start */
+  t: number;
+  /** the game was the window in front */
+  focused: boolean;
+  fps?: number;
+  /** slowest frame, ms */
+  worstMs?: number;
+  stutters: number;
+  /** % of the whole processor */
+  cpu?: number;
+  /** % of the busiest core */
+  cpuCore?: number;
+  /** % of the processor's base speed */
+  cpuSpeed?: number;
+  cpuTemp?: number;
+  /** busiest program besides the game, and its % of the processor */
+  other?: [string, number];
+  ramFreeMb?: number;
+  /** % of RAM plus page file */
+  commit?: number;
+  /** pages read back from disk per second */
+  paging?: number;
+  /** average time of a disk read */
+  diskMs?: number;
+  gpu?: number;
+  gpuTemp?: number;
+  gpuHotspot?: number;
+  gpuMhz?: number;
+  gpuWatts?: number;
+  /** slowing down because of heat */
+  gpuHot?: boolean;
+  /** % of the video memory */
+  vram?: number;
+  /** longest single driver call, ms */
+  driverMs?: number;
+  /** Vektor's own memory cleaner ran */
+  purged?: boolean;
+}
+export interface DiagStatus {
+  /** false outside Windows */
+  supported: boolean;
+  phase: "idle" | "waiting" | "recording" | "analysing";
+  mode: DiagMode | null;
+  game: string | null;
+  elapsedS: number;
+  /** the test ends by itself after this long */
+  limitS: number | null;
+  /** benchmark: seconds left to get into the game */
+  startsInS: number | null;
+  now: DiagSample | null;
+  stutters: number;
+  worstDriver: { name: string; label: string; ms: number } | null;
+  /** newest report made since Vektor started */
+  lastId: string | null;
+  error: string | null;
+}
+export interface DiagDriver {
+  name: string;
+  label: string;
+  isr: number;
+  dpc: number;
+  /** longest single call */
+  maxMs: number;
+  /** % of one core */
+  load: number;
+  over1ms: number;
+  /** stutters that happened while this driver held a core */
+  stutters: number;
+}
+/** Something Windows wrote in its event log. */
+export interface DiagIncident {
+  /** Unix seconds */
+  time: number;
+  kind: "app-crash" | "app-hang" | "gpu-reset" | "blue-screen" | "power-loss" | "frozen" | "hardware" | "hardware-corrected" | "usb" | "disk" | "low-memory" | "cpu-limited" | "restart";
+  title: string;
+  detail: string;
+  app: string | null;
+  module: string | null;
+  code: number | null;
+  count: number;
+}
+export interface DiagFinding {
+  id: string;
+  severity: DiagSeverity;
+  confidence: "high" | "medium" | "low";
+  title: string;
+  /** the evidence */
+  detail: string;
+  actions: string[];
+  /** page of Vektor that helps */
+  page: "optimize" | "startup" | "memory" | "nvidia" | "game" | "restore" | null;
+}
+export interface DiagReport {
+  id: string;
+  mode: DiagMode;
+  date: string;
+  /** Unix seconds */
+  started: number;
+  durationS: number;
+  game: string | null;
+  exe: string | null;
+  outcome: DiagOutcome;
+  exitCode: number | null;
+  pc: { os: string; cpu: string; gpu: string; gpuDriver: string | null; ramGb: number };
+  frames: FpsSummary | null;
+  /** over a second without a frame: [end, seconds] */
+  freezes: [number, number][];
+  drivers: DiagDriver[];
+  usb: { t: number; name: string; connected: boolean }[];
+  incidents: DiagIncident[];
+  /** optimizations changed in Vektor in the week before */
+  changes: { date: string; title: string; applied: boolean }[];
+  /** driver events Windows had to throw away */
+  lostEvents: number;
+  /** MSI Afterburner was polling the graphics card's power draw */
+  gpuPowerPolled: boolean;
+  samples: DiagSample[];
+  /** most important first */
+  findings: DiagFinding[];
+  /** what this test could not see */
+  notes: string[];
+}
+/** A line of the history. */
+export interface DiagHead {
+  id: string;
+  mode: DiagMode;
+  date: string;
+  durationS: number;
+  game: string | null;
+  outcome: DiagOutcome;
+  severity: DiagSeverity;
+  verdict: string;
+  frames: FpsSummary | null;
+  worstDriverMs: number | null;
+  gpuTemp: number | null;
+  cpuTemp: number | null;
+}
+
 // ---------- startup apps ----------
 export interface StartupEntry {
   id: string;
@@ -520,6 +666,14 @@ export const api = {
   fpsSetAuto: (auto: boolean) => invoke<FpsStatus>("fps_set_auto", { auto }),
   fpsHistory: () => invoke<FpsSession[]>("fps_history"),
   fpsDelete: (id: string) => invoke<FpsSession[]>("fps_delete", { id }),
+  diagStatus: () => invoke<DiagStatus>("diag_status"),
+  diagStart: (mode: DiagMode) => invoke<DiagStatus>("diag_start", { mode }),
+  diagStop: () => invoke<DiagStatus>("diag_stop"),
+  diagHistory: () => invoke<DiagHead[]>("diag_history"),
+  diagReport: (id: string) => invoke<DiagReport>("diag_report", { id }),
+  diagDelete: (id: string) => invoke<DiagHead[]>("diag_delete", { id }),
+  /** crashes and hardware errors Windows noted in the last 7 days, newest first */
+  diagRecent: () => invoke<DiagIncident[]>("diag_recent"),
   benchHistory: () => invoke<BenchRecord[]>("bench_history"),
   benchDelete: (id: string) => invoke<BenchRecord[]>("bench_delete", { id }),
   benchSetNote: (id: string, note: string) => invoke<BenchRecord[]>("bench_set_note", { id, note }),

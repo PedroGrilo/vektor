@@ -153,7 +153,7 @@ pub(crate) fn now_iso8601() -> String {
     iso8601_from_unix(secs)
 }
 
-fn iso8601_from_unix(secs: u64) -> String {
+pub(crate) fn iso8601_from_unix(secs: u64) -> String {
     let days = (secs / 86_400) as i64;
     let rem = secs % 86_400;
     // Civil-from-days (Howard Hinnant).

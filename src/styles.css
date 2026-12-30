@@ -110,7 +110,7 @@ a { color: var(--accent); cursor: pointer; }
 }
 .sidebar .section { font-family: var(--mono); font-size: 10.5px; color: var(--text-faint); letter-spacing: 0.18em; text-transform: uppercase; padding: 14px 12px 6px; }
 .nav-item {
-  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px; border-radius: 10px;
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 10px;
   border: 1px solid transparent; background: transparent; color: var(--text-dim); cursor: pointer; text-align: left;
   transition: color .12s, background .12s, border-color .12s;
 }

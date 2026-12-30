@@ -28,12 +28,6 @@ mod imp {
     use std::ffi::c_void;
     use std::sync::OnceLock;
 
-    use windows::Win32::Foundation::{CloseHandle, ERROR_NOT_ALL_ASSIGNED, GetLastError, HANDLE, LUID};
-    use windows::Win32::Security::{
-        AdjustTokenPrivileges, LUID_AND_ATTRIBUTES, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED,
-        TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
-    };
-    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
     use windows::core::w;
 
     use super::{MemoryLists, SystemMemoryListInformation};
@@ -110,29 +104,10 @@ mod imp {
     }
 
     fn enable_profile_privilege() -> Result<()> {
-        unsafe {
-            let mut token = HANDLE::default();
-            OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &mut token)
-                .map_err(|e| Error::msg(format!("OpenProcessToken: {e}")))?;
-            let result = (|| {
-                let mut luid = LUID::default();
-                LookupPrivilegeValueW(None, w!("SeProfileSingleProcessPrivilege"), &mut luid)
-                    .map_err(|e| Error::msg(format!("LookupPrivilegeValue: {e}")))?;
-                let tp = TOKEN_PRIVILEGES {
-                    PrivilegeCount: 1,
-                    Privileges: [LUID_AND_ATTRIBUTES { Luid: luid, Attributes: SE_PRIVILEGE_ENABLED }],
-                };
-                AdjustTokenPrivileges(token, false, Some(&tp), 0, None, None)
-                    .map_err(|e| Error::msg(format!("AdjustTokenPrivileges: {e}")))?;
-                // The call succeeds even when the token does not hold the privilege;
-                // only the last error (read right away) tells the two cases apart.
-                if GetLastError() == ERROR_NOT_ALL_ASSIGNED {
-                    return Err(Error::msg("Sem privilégio para gerir a memória (é preciso administrador)"));
-                }
-                Ok(())
-            })();
-            let _ = CloseHandle(token);
-            result
+        if crate::win::privilege::enable(w!("SeProfileSingleProcessPrivilege"))? {
+            Ok(())
+        } else {
+            Err(Error::msg("Sem privilégio para gerir a memória (é preciso administrador)"))
         }
     }
 

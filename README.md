@@ -29,6 +29,7 @@
 - **Keeps memory free while you play** with a small background service that clears the Windows standby list.
 - **Optimizes the NVIDIA driver profile**, globally and for CS2 only.
 - **Sets up Counter-Strike 2**: config presets, launch options and an FPS benchmark with history.
+- **Explains stutter and crashes**: press start and play. When the game closes, crashes or takes the PC down with it, Vektor says what most likely caused it and what to try.
 - **Boosts the PC while a game is running** (closes chosen apps, pins CPU cores, switches resolution for the games you pick) and puts everything back when you quit.
 - **Undoes anything**: every change is recorded first, so one click restores the original value.
 
@@ -59,8 +60,12 @@ Both editions have a button for [Chris Titus Tech's WinUtil](https://christitus.
 |---|---|
 | **Windows tweaks** — each one shows its risk and whether it needs a restart | **Memory** — what your RAM is doing and why the service purged or not |
 | ![Windows tweaks](docs/screenshots/optimize.png) | ![Memory page](docs/screenshots/memory.png) |
-| **NVIDIA** — global profile and a profile just for CS2 | **Game Mode** — applied while CS2 runs, reverted when it closes |
+| **NVIDIA** — global profile and a profile just for CS2 | **Game Mode** — applied while one of your games runs, reverted when it closes |
 | ![NVIDIA page](docs/screenshots/nvidia.png) | ![Game Mode page](docs/screenshots/game.png) |
+
+**Diagnosis** — what most likely went wrong, the evidence, and what to try first
+
+![Diagnosis page](docs/screenshots/diagnose.png)
 
 ![Counter-Strike 2 page](docs/screenshots/cs2.png)
 
@@ -128,6 +133,34 @@ A watcher notices when `cs2.exe` starts and, if you enabled it:
 
 When the game exits, everything is put back. If Vektor crashes mid-session, it cleans up the next time it starts.
 
+### Diagnosis
+
+Press start, open the game and play. When it closes or crashes, the page shows the most likely cause, how sure Vektor is, the evidence and what to try first. If the whole PC goes down, the recording survives and is analysed the next time Vektor opens. "Copiar resumo" puts the result on the clipboard as text, to ask for help with.
+
+Any game in front is recognised if it is in your library, or if it fills the screen.
+
+| What is recorded, once a second | Where it comes from |
+|---|---|
+| Frame times and stutters | Windows' present events, the same signal PresentMon uses |
+| Time each driver keeps the processor to itself | A private kernel trace: what LatencyMon measures |
+| Graphics card: load, temperature, clock, video memory | The NVIDIA or AMD driver. For others, load and memory from Windows |
+| Processor, RAM, paging, disk response, busiest background program | Windows performance counters |
+| Processor temperature | MSI Afterburner, when it is open |
+| USB devices that drop and come back | Windows device notifications |
+| Crashes, driver resets, blue screens, hardware and disk errors | The Windows event log, read afterwards |
+
+A cause of stutter is only named when it is there while the game stutters clearly more often than while it runs well. When nothing stands out, Vektor says so.
+
+There are two short tests as well: a three-minute **benchmark**, compared with the one before it in the same game, and one minute of **driver latency** without a game.
+
+What it cannot do:
+
+- FPS and stutters only show up in DirectX 10, 11 and 12 games, not in Vulkan or OpenGL ones.
+- Windows does not give out the processor temperature. Tools that show it install a kernel driver; Vektor does not, so it borrows the reading from MSI Afterburner.
+- It does not read the power draw of NVIDIA cards, on purpose: on many of them that reading alone causes stutter. If MSI Afterburner is doing it, Vektor tells you.
+
+The last 20 reports stay in `%ProgramData%\Vektor\diag`, with file and device names but no folders, accounts or serial numbers. Nothing is injected into the game.
+
 ### Counter-Strike 2
 
 For people who have the game: the page opens from its card in **Jogos**.
@@ -146,9 +179,9 @@ Before any change, the previous value goes into a journal at `%ProgramData%\Vekt
 
 ### The app itself
 
-- Lives in the system tray and can start with Windows.
+- Lives in the system tray and can start with Windows. Opening it again brings that window back instead of starting a second copy.
 - In-app updates from GitHub releases (see below).
-- Exports a diagnostics `.zip` for support, with no Steam account names or IDs in it.
+- Exports a `.zip` for support with the last diagnoses, and no Steam account names or IDs in it.
 - Stops polling CPU and RAM while minimized or in the tray, so it stays out of the way during a match.
 
 ## Privacy and safety
@@ -171,6 +204,7 @@ Vektor is young. The logic is covered by unit tests and every release is built b
 - the `VektorMemory` service on different Windows builds;
 - NVIDIA profile changes across driver versions;
 - the in-app update flow;
+- the Diagnosis page: driver latency, the sensors of different graphics cards, and whether it names the right cause after a real crash;
 - CPU affinity detection on unusual processors;
 - digital vibrance on AMD cards and resolution switching on multi-monitor setups.
 

@@ -109,6 +109,7 @@ fn on_present(tick: i64, freq: i64) {
     if let Some(r) = lock(&REC).as_mut() {
         r.push(tick, freq);
     }
+    crate::diag::on_present(tick, freq);
 }
 
 // ---------- config & history files ----------
@@ -301,6 +302,28 @@ pub fn stop() -> Result<FpsStatus> {
         finish(&mut st);
     }
     Ok(status())
+}
+
+/// Record this process for the diagnosis, which recognised it by its window:
+/// it may be a game this monitor does not know. A recording of the same process
+/// that is already running simply goes on.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn record(pid: u32, exe: &str, name: &str) -> Result<()> {
+    let mut st = lock(&STATE);
+    if st.active.as_ref().is_some_and(|a| a.pid == pid) {
+        return Ok(());
+    }
+    finish(&mut st);
+    begin(&mut st, pid, Target { exe: exe.into(), name: name.into() })
+}
+
+/// The diagnosis is done with this process. Auto mode keeps recording it.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn release(pid: u32) {
+    let mut st = lock(&STATE);
+    if st.active.as_ref().is_some_and(|a| a.pid == pid) && !load_config().auto {
+        finish(&mut st);
+    }
 }
 
 /// Vektor is closing: keep what was recorded and end the capture, which Windows

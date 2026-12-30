@@ -1,12 +1,14 @@
 import { memo, useEffect, useState } from "react";
-import { ArrowUpCircle, Gamepad2, Network as NetworkIcon, Power, Rocket, Settings as SettingsIcon, Gauge as GaugeIcon, History, MemoryStick, Minus, MonitorCog, Square, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowUpCircle, Gamepad2, Network as NetworkIcon, Power, Rocket, Settings as SettingsIcon, Gauge as GaugeIcon, History, MemoryStick, Minus, MonitorCog, Square, SlidersHorizontal, Stethoscope, Trash2, X } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { inTauri } from "./api";
 import { backend } from "./mock";
 import { ToastProvider } from "./ui";
-import { useLiveStats } from "./hooks";
+import { isUnseen } from "./diag";
+import { useLiveStats, usePoll } from "./hooks";
 import { startAutoUpdateChecks, useUpdate } from "./updates";
 import Dashboard from "./pages/Dashboard";
+import Diagnose from "./pages/Diagnose";
 import Optimize from "./pages/Optimize";
 import Cs2 from "./pages/Cs2";
 import Restore from "./pages/Restore";
@@ -19,7 +21,7 @@ import StartupPage from "./pages/Startup";
 import Network from "./pages/Network";
 import SettingsPage from "./pages/Settings";
 
-export type PageId = "dashboard" | "optimize" | "startup" | "cleanup" | "memory" | "network" | "nvidia" | "games" | "game" | "cs2" | "restore" | "settings";
+export type PageId = "dashboard" | "optimize" | "startup" | "cleanup" | "memory" | "network" | "nvidia" | "games" | "game" | "diagnose" | "cs2" | "restore" | "settings";
 
 type NavItem = { id: PageId; label: string; icon: typeof GaugeIcon; section?: string };
 const FULL_NAV: NavItem[] = [
@@ -32,6 +34,7 @@ const FULL_NAV: NavItem[] = [
   { id: "nvidia", label: "NVIDIA", icon: MonitorCog },
   { id: "games", label: "Jogos", icon: Gamepad2, section: "Jogo" },
   { id: "game", label: "Modo Jogo", icon: Rocket },
+  { id: "diagnose", label: "Diagnóstico", icon: Stethoscope },
   { id: "restore", label: "Restaurar", icon: History, section: "Segurança" },
   { id: "settings", label: "Definições", icon: SettingsIcon },
 ];
@@ -106,6 +109,13 @@ function UpdateBadge({ go }: { go: (p: PageId) => void }) {
   );
 }
 
+/** A test ended while another page was open: usually Vektor starting again after the PC went down. */
+function DiagBadge({ page, go }: { page: PageId; go: (p: PageId) => void }) {
+  const [st] = usePoll(() => backend.diagStatus(), 5000);
+  if (page === "diagnose" || !isUnseen(st?.lastId)) return null;
+  return <button className="btn primary" style={{ marginBottom: 10 }} onClick={() => go("diagnose")}><Stethoscope size={15} />Ver diagnóstico</button>;
+}
+
 const Sidebar = memo(function Sidebar({ page, go }: { page: PageId; go: (p: PageId) => void }) {
   const current = PARENT[page] ?? page;
   return (
@@ -120,6 +130,7 @@ const Sidebar = memo(function Sidebar({ page, go }: { page: PageId; go: (p: Page
         </div>
       ))}
       <div className="spacer" />
+      {!__LITE__ && <DiagBadge page={page} go={go} />}
       <UpdateBadge go={go} />
       <SidebarStatus />
     </nav>
@@ -157,6 +168,7 @@ export default function App() {
             {page === "nvidia" && <Nvidia />}
             {page === "game" && <GameMode go={setPage} />}
             {page === "games" && <Games go={setPage} />}
+            {page === "diagnose" && <Diagnose go={setPage} />}
             {page === "startup" && <StartupPage />}
             {page === "network" && <Network />}
             {page === "cs2" && <Cs2 go={setPage} />}

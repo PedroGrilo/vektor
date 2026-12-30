@@ -62,7 +62,8 @@ pub fn norm(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
-fn skipped_file(stem_lower: &str) -> bool {
+/// Installers, crash reporters and the like, by file name without extension.
+pub fn skipped_file(stem_lower: &str) -> bool {
     SKIP_FILES.iter().any(|p| stem_lower.contains(p))
 }
 
