@@ -11,7 +11,7 @@ permissions:
   actions: read
 
 env:
-  BUILD: "52822939535"
+  BUILD: "52830198411"
 
 jobs:
   try:
@@ -25,7 +25,15 @@ jobs:
           path: setup
           run-id: ${{ env.BUILD }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vektor-lite
+          path: lite
+          run-id: ${{ env.BUILD }}
+          github-token: ${{ github.token }}
       - run: scripts/try-app/run.ps1
         shell: pwsh
         env:
-          TRY: arranque,diagnostico,morrer,cs2,benchmark
+          UPGRADE: "1"
+          TRY_PORTABLE: "1"
+          TRY: cliques,modoJogo,cs2,morrer,consumo

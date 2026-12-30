@@ -4,8 +4,10 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <initializer_list>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#pragma comment(lib, "advapi32")
 #pragma comment(lib, "d3d11")
 #pragma comment(lib, "user32")
 #pragma comment(lib, "winmm")
@@ -19,7 +21,23 @@ static double now() {
   return (double)t.QuadPart / (double)f.QuadPart;
 }
 
+// One line per start, whoever started it: command line, priority and whether it is an administrator.
+static void sign_in() {
+  HANDLE t = 0;
+  DWORD n = 0, up = 0, label[64] = {};
+  OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &t);
+  GetTokenInformation(t, TokenElevation, &up, sizeof up, &n);
+  GetTokenInformation(t, TokenIntegrityLevel, label, sizeof label, &n);
+  PSID sid = ((TOKEN_MANDATORY_LABEL *)label)->Label.Sid;
+  FILE *f = fopen("C:\\teste\\arranques.txt", "a");
+  if (!f) return;
+  fprintf(f, "prioridade %#lx, elevado %lu, integridade %#lx: %ls\n", GetPriorityClass(GetCurrentProcess()), up,
+          sid ? *GetSidSubAuthority(sid, 0) : 0, GetCommandLineW());
+  fclose(f);
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
+  sign_in();
   double secs = __argc > 1 ? atof(__argv[1]) : 10;
   bool crash = __argc > 2 && !strcmp(__argv[2], "crash");
   bool window = __argc > 3;

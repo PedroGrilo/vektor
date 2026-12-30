@@ -15,10 +15,49 @@ npm init -y | Out-Null
 npm install --no-audit --no-fund puppeteer-core 2>&1 | Select-Object -Last 1
 
 $setup = (Resolve-Path "$env:GITHUB_WORKSPACE\setup\*-setup.exe").Path
+
+function State($when) {
+  $s = Get-CimInstance Win32_Service -Filter "Name='VektorMemory'"
+  $t = Get-ScheduledTask -TaskName Vektor -ErrorAction SilentlyContinue
+  "${when}: service $($s.State) $($s.PathName) | task $($t.Actions.Execute) $($t.Actions.Arguments) limit $($t.Settings.ExecutionTimeLimit) priority $($t.Settings.Priority) battery $($t.Settings.DisallowStartIfOnBatteries)/$($t.Settings.StopIfGoingOnBatteries) level $($t.Principal.RunLevel) | journal $((Get-Content C:\ProgramData\Vektor\journal.json -Raw -ErrorAction SilentlyContinue) -replace '\s+', '')"
+}
+if ($env:UPGRADE) {
+  Write-Host "######## atualizar da 1.7.0"
+  Invoke-WebRequest "https://github.com/PedroGrilo/vektor/releases/download/v1.7.0/Vektor_1.7.0_x64-setup.exe" -OutFile old.exe
+  foreach ($way in "por cima", "desinstalando primeiro") {
+    Start-Process (Resolve-Path old.exe).Path "/S" -Wait
+    New-Item -ItemType Directory -Force C:\ProgramData\Vektor | Out-Null
+    '{"autostart":true,"startMinimized":true,"closeToTray":true,"autoUpdate":true}' | Set-Content -Encoding ascii C:\ProgramData\Vektor\settings.json
+    schtasks /Create /TN Vektor /TR "\`"C:\Program Files\Vektor\vektor.exe\`" --minimized" /SC ONLOGON /RL HIGHEST /F | Out-Null
+    Start-Process "C:\Program Files\Vektor\vektor.exe" "--install-memory-service" -Wait
+    Start-Sleep 2
+    State "1.7.0 ($way)"
+    # The page of a newer setup offers to uninstall the old version first, and that is its default.
+    if ($way -ne "por cima") { Start-Process "C:\Program Files\Vektor\uninstall.exe" "/S _?=C:\Program Files\Vektor" -Wait; State "sem a 1.7.0" }
+    Start-Process $setup "/S" -Wait
+    Start-Sleep 2
+    State "nova ($way)"
+    Start-Process "C:\Program Files\Vektor\uninstall.exe" "/S _?=C:\Program Files\Vektor" -Wait
+    State "tudo desinstalado"
+    Remove-Item -Recurse -Force C:\ProgramData\Vektor
+  }
+}
+if ($env:TRY_PORTABLE) {
+  Write-Host "######## Lite portátil"
+  $lite = (Resolve-Path "$env:GITHUB_WORKSPACE\lite\*_portable.exe").Path
+  New-Item -Force "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" | Out-Null
+  Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" (Split-Path $lite -Leaf) "--remote-debugging-port=9223 --remote-allow-origins=*"
+  Start-Process $lite
+  $env:PORT = "9223"; $all = $env:TRY; $env:TRY = "portatil"
+  node try.mjs
+  Remove-Item env:PORT; $env:TRY = $all
+  Get-Process | Where-Object Path -eq $lite | Stop-Process -Force
+}
+
 Start-Process $setup "/S" -Wait
 # Vektor runs as administrator, where only the machine-wide policy can add browser arguments.
 $policy = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
-New-Item -Force $policy | Out-Null
+if (-not (Test-Path $policy)) { New-Item -Force $policy | Out-Null }
 Set-ItemProperty $policy "vektor.exe" "--remote-debugging-port=9222 --remote-allow-origins=*"
 foreach ($k in "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}", "HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}") {
   "WebView2 $((Get-ItemProperty $k -ErrorAction SilentlyContinue).pv) in $k"
